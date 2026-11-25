@@ -21,11 +21,17 @@ class AtmOptionSupertrendStrategy
 
     private const HISTORY_RETRY_CACHE_PREFIX = 'angelone.atm_options_1m.history_retry.';
 
+    private const HISTORY_WINDOW_CACHE_PREFIX = 'angelone.atm_options_1m.history_window.';
+
+    private const MAX_CANDLES = 3000;
+
     private array $candlesByToken = [];
 
     private array $directionsByToken = [];
 
     private array $supertrendPricesByToken = [];
+
+    private array $historyReadyByToken = [];
 
     private array $optionTypesByToken = [];
 
@@ -131,7 +137,7 @@ class AtmOptionSupertrendStrategy
         }
 
         $candles[] = $closedCandle;
-        $candles = array_slice($candles, -500);
+        $candles = array_slice($candles, -self::MAX_CANDLES);
         $this->candlesByToken[$token] = $candles;
         Cache::put($this->historyCacheKey($token), $candles, now()->addDays(8));
 
@@ -186,6 +192,16 @@ class AtmOptionSupertrendStrategy
             $this->updateStatus($tickTime);
 
             return ['status' => 'no_action'];
+        }
+
+        $oppositeToken = $this->oppositeToken($optionType);
+
+        if (! ($this->historyReadyByToken[$token] ?? false)
+            || $oppositeToken === null
+            || ! ($this->historyReadyByToken[$oppositeToken] ?? false)) {
+            $this->updateStatus($tickTime);
+
+            return ['status' => 'history_incomplete'];
         }
 
         if ($analysis['previous_direction'] === 1 && $analysis['direction'] === -1) {
@@ -250,14 +266,21 @@ class AtmOptionSupertrendStrategy
         $cachedCandles = Cache::get($cacheKey, []);
         $cachedCandles = is_array($cachedCandles) ? $cachedCandles : [];
         $minimumCandles = (int) config('angelone.atr_period') + 2;
+        $historyStart = $now->subDays(7)->setTime(9, 15);
         $latestCandleTime = isset($cachedCandles[array_key_last($cachedCandles)][0])
             ? CarbonImmutable::parse((string) $cachedCandles[array_key_last($cachedCandles)][0], config('angelone.timezone'))
             : null;
+        $historyWindowStart = Cache::get($this->historyWindowCacheKey($token));
+        $historyWindowIsVerified = is_string($historyWindowStart)
+            && CarbonImmutable::parse($historyWindowStart, config('angelone.timezone'))->lessThanOrEqualTo($historyStart);
         $cacheIsFresh = count($cachedCandles) >= $minimumCandles
             && $latestCandleTime !== null
-            && $latestCandleTime->greaterThanOrEqualTo($now->startOfMinute()->subMinute());
+            && $latestCandleTime->greaterThanOrEqualTo($now->startOfMinute()->subMinute())
+            && ($historyWindowIsVerified || count($cachedCandles) < 500);
 
         if (! $forceRefresh && $cacheIsFresh) {
+            $this->historyReadyByToken[$token] = $historyWindowIsVerified || count($cachedCandles) < 500;
+
             return $cachedCandles;
         }
 
@@ -265,6 +288,8 @@ class AtmOptionSupertrendStrategy
 
         if (! $forceRefresh && is_array($scheduledRetry) && isset($scheduledRetry['retry_at'])
             && $now->lessThan(CarbonImmutable::parse((string) $scheduledRetry['retry_at'], config('angelone.timezone')))) {
+            $this->historyReadyByToken[$token] = $historyWindowIsVerified || count($cachedCandles) < 500;
+
             return $cachedCandles;
         }
 
@@ -273,7 +298,6 @@ class AtmOptionSupertrendStrategy
                 throw new \RuntimeException('Angel One historical candle cooldown is active until '.$this->angelOne->rateLimitRetryAt().'.');
             }
 
-            $historyStart = $now->subDays(7)->setTime(9, 15);
             $historicalCandles = $this->closedOptionCandles(
                 $this->angelOne->candles(
                     $token,
@@ -293,9 +317,19 @@ class AtmOptionSupertrendStrategy
                 $this->scheduleHistoryRetry($token, $now, $message);
             } else {
                 Cache::forget($this->historyRetryCacheKey($token, $now));
+
+                if ($historicalCandles !== []) {
+                    Cache::put(
+                        $this->historyWindowCacheKey($token),
+                        $historyStart->toIso8601String(),
+                        now()->addDays(8),
+                    );
+                    $historyWindowIsVerified = true;
+                }
             }
 
             Cache::put($cacheKey, $candles, now()->addDays(8));
+            $this->historyReadyByToken[$token] = $historyWindowIsVerified || count($candles) < 500;
 
             return $candles;
         } catch (Throwable $exception) {
@@ -305,6 +339,8 @@ class AtmOptionSupertrendStrategy
                 'error' => $exception->getMessage(),
                 'cached_candle_count' => count($cachedCandles),
             ]);
+
+            $this->historyReadyByToken[$token] = $historyWindowIsVerified || count($cachedCandles) < 500;
 
             return $cachedCandles;
         }
@@ -340,7 +376,7 @@ class AtmOptionSupertrendStrategy
 
         ksort($closedCandles, SORT_NUMERIC);
 
-        return array_slice(array_values($closedCandles), -500);
+        return array_slice(array_values($closedCandles), -self::MAX_CANDLES);
     }
 
     /**
@@ -360,7 +396,7 @@ class AtmOptionSupertrendStrategy
 
         uasort($candlesByTime, fn (array $left, array $right): int => strcmp((string) $left[0], (string) $right[0]));
 
-        return array_slice(array_values($candlesByTime), -500);
+        return array_slice(array_values($candlesByTime), -self::MAX_CANDLES);
     }
 
     private function refreshDirection(string $token): void
@@ -470,7 +506,8 @@ class AtmOptionSupertrendStrategy
 
     private function clearHistoryRetryIfReady(string $token, int $candleCount, CarbonImmutable $now): void
     {
-        if ($candleCount >= (int) config('angelone.atr_period') + 2) {
+        if (($this->historyReadyByToken[$token] ?? false)
+            && $candleCount >= (int) config('angelone.atr_period') + 2) {
             Cache::forget($this->historyRetryCacheKey($token, $now));
         }
     }
@@ -478,6 +515,11 @@ class AtmOptionSupertrendStrategy
     private function historyCacheKey(string $token): string
     {
         return self::HISTORY_CACHE_PREFIX.hash('sha256', $token);
+    }
+
+    private function historyWindowCacheKey(string $token): string
+    {
+        return self::HISTORY_WINDOW_CACHE_PREFIX.hash('sha256', $token);
     }
 
     private function historyRetryCacheKey(string $token, CarbonImmutable $now): string
@@ -649,7 +691,8 @@ class AtmOptionSupertrendStrategy
                 'supertrend_price' => $this->supertrendPricesByToken[$token] ?? null,
                 'lot_size' => (int) ($this->atmOptions[$key]['lotsize'] ?? 65),
                 'candle_count' => count($candles),
-                'ready' => count($candles) >= $minimumCandles,
+                'ready' => ($this->historyReadyByToken[$token] ?? false)
+                    && count($candles) >= $minimumCandles,
                 'candle_time' => $candles === [] ? null : $candles[array_key_last($candles)][0],
             ];
         };

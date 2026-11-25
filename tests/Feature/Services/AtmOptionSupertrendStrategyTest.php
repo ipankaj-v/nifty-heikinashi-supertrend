@@ -272,6 +272,49 @@ class AtmOptionSupertrendStrategyTest extends TestCase
         $this->assertSame($status['ce']['supertrend_price'], $status['pe']['supertrend_price']);
     }
 
+    public function test_it_refreshes_a_capped_legacy_cache_and_keeps_the_full_history_window(): void
+    {
+        config([
+            'cache.default' => 'array',
+            'angelone.atr_period' => 10,
+            'angelone.supertrend_multiplier' => 3.0,
+        ]);
+        Cache::flush();
+        $history = $this->tradingCandles(600);
+        $cachedHistory = array_slice($history, -500);
+        $historyByToken = [
+            'CE_TOKEN' => $history,
+            'PE_TOKEN' => $history,
+        ];
+
+        foreach (array_keys($historyByToken) as $token) {
+            Cache::put(
+                'angelone.atm_options_1m.candles.'.hash('sha256', $token),
+                $cachedHistory,
+                now()->addDays(8),
+            );
+        }
+
+        $angelOne = $this->createMock(AngelOneClient::class);
+        $angelOne->method('isRateLimited')->willReturn(false);
+        $angelOne->expects($this->exactly(2))
+            ->method('candles')
+            ->with($this->anything(), $this->anything(), $this->anything(), 'ONE_MINUTE')
+            ->willReturnCallback(fn (string $token): array => $historyByToken[$token]);
+        $strategy = new AtmOptionSupertrendStrategy($angelOne, new HeikinAshiSupertrend);
+
+        $strategy->setAtmOptions(
+            $this->atmOptions(),
+            CarbonImmutable::parse('2026-11-18 13:00:00', 'Asia/Kolkata'),
+        );
+
+        $status = Cache::get('angelone.atm_options_1m.status');
+        $this->assertSame(600, $status['ce']['candle_count']);
+        $this->assertSame(600, $status['pe']['candle_count']);
+        $this->assertTrue($status['ce']['ready']);
+        $this->assertTrue($status['pe']['ready']);
+    }
+
     /**
      * @return array{strike: int, expiry: CarbonImmutable, ce: array<string, mixed>, pe: array<string, mixed>}
      */
@@ -317,5 +360,33 @@ class AtmOptionSupertrendStrategyTest extends TestCase
             ['2026-11-17T09:17:00+05:30', 100, 101, 99, 100],
             ['2026-11-17T09:18:00+05:30', 100, 101, 99, 100],
         ];
+    }
+
+    /**
+     * @return list<array<int, string|int|float|null>>
+     */
+    private function tradingCandles(int $count): array
+    {
+        $candles = [];
+        $candleTime = CarbonImmutable::parse('2026-11-17 09:15:00', 'Asia/Kolkata');
+
+        for ($index = 0; $index < $count; $index++) {
+            if ($candleTime->format('H:i') >= '15:30') {
+                $candleTime = $candleTime->addDay()->setTime(9, 15);
+            }
+
+            $close = 100 + ($index / 10);
+            $candles[] = [
+                $candleTime->toIso8601String(),
+                $close,
+                $close + 1,
+                $close - 1,
+                $close,
+                0,
+            ];
+            $candleTime = $candleTime->addMinute();
+        }
+
+        return $candles;
     }
 }

@@ -432,10 +432,12 @@
                 : '<div class="position-empty">Waiting for the current ATM CE and PE contracts.</div>';
         } else {
             const renderOptionSide = (label, side) => {
-                const direction = side.direction
-                    ? side.direction.toUpperCase()
-                    : optionStrategy.history_error
+                const direction = !side.ready
+                    ? optionStrategy.history_error
                         ? 'HISTORY DELAYED'
+                        : 'HISTORY INCOMPLETE'
+                    : side.direction
+                        ? side.direction.toUpperCase()
                         : 'WARMING UP';
                 const directionClass = side.direction === 'green' ? 'positive' : side.direction === 'red' ? 'negative' : 'muted';
                 const readiness = `${side.candle_count}/${optionStrategy.minimum_candles} closed candles`;
