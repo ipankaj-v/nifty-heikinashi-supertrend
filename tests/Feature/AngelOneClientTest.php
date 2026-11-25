@@ -124,7 +124,7 @@ class AngelOneClientTest extends TestCase
         $this->assertSame(2, $candleCalls);
     }
 
-    public function test_it_streams_and_keeps_only_nifty_future_and_option_instruments(): void
+    public function test_it_streams_nifty_future_option_and_spot_index_instruments(): void
     {
         Cache::flush();
         Http::fake([
@@ -154,7 +154,7 @@ class AngelOneClientTest extends TestCase
                     'name' => 'NIFTY',
                     'exch_seg' => 'NSE',
                     'instrumenttype' => 'AMXIDX',
-                    'symbol' => 'NIFTY',
+                    'symbol' => 'Nifty 50',
                     'token' => '301',
                 ],
             ]),
@@ -162,7 +162,7 @@ class AngelOneClientTest extends TestCase
 
         $instruments = (new AngelOneClient)->instruments();
 
-        $this->assertSame(['101', '102'], array_column($instruments, 'token'));
+        $this->assertSame(['101', '102', '301'], array_column($instruments, 'token'));
     }
 
     public function test_it_does_not_retry_a_rate_limited_forbidden_candle_request(): void
@@ -218,6 +218,41 @@ class AngelOneClientTest extends TestCase
         }
 
         $this->assertSame(1, $candleCalls);
+    }
+
+    public function test_it_applies_the_rate_limit_cooldown_for_a_too_many_requests_message(): void
+    {
+        config([
+            'app.key' => str_repeat('a', 32),
+            'angelone.api_key' => 'test-api-key',
+            'angelone.client_code' => 'test-client',
+            'angelone.pin' => '1234',
+            'angelone.totp_secret' => 'JBSWY3DPEHPK3PXP',
+            'angelone.client_local_ip' => '192.168.1.2',
+            'angelone.client_public_ip' => '203.0.113.10',
+            'angelone.mac_address' => '01:23:45:67:89:ab',
+        ]);
+        Cache::flush();
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://apiconnect.angelone.in/rest/auth/angelbroking/user/v1/loginByPassword' => Http::response([
+                'status' => true,
+                'data' => ['jwtToken' => 'test-jwt-token'],
+            ]),
+            'https://apiconnect.angelone.in/rest/secure/angelbroking/historical/v1/getCandleData' => Http::response([
+                'status' => false,
+                'message' => 'Too many requests',
+            ], 403),
+        ]);
+
+        try {
+            (new AngelOneClient)->candles('12345', '2026-11-17 09:15', '2026-11-17 09:16');
+            $this->fail('A too-many-requests candle response should activate the rate-limit cooldown.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringStartsWith('Angel One rate limit reached. Scanning paused until ', $exception->getMessage());
+        }
+
+        $this->assertTrue((new AngelOneClient)->isRateLimited());
     }
 
     public function test_historical_candle_cooldown_does_not_block_option_ltp_requests(): void

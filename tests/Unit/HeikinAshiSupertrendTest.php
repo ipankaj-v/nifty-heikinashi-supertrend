@@ -59,4 +59,24 @@ class HeikinAshiSupertrendTest extends TestCase
         $this->assertEqualsWithDelta(100.65, $result['supertrend_price'], 0.0001);
         $this->assertEqualsWithDelta(102.102, $result['reference_price'], 0.000001);
     }
+
+    #[Test]
+    public function it_analyzes_regular_ohlc_without_heikin_ashi_transformation(): void
+    {
+        $candles = [
+            ['2026-11-17T09:15:00+05:30', 100, 101, 99, 100],
+            ['2026-11-17T09:16:00+05:30', 100, 102, 99, 101],
+            ['2026-11-17T09:17:00+05:30', 101, 103, 100, 102],
+            ['2026-11-17T09:18:00+05:30', 102, 104, 101, 103],
+            ['2026-11-17T09:19:00+05:30', 103, 104, 70, 71],
+        ];
+
+        $result = (new HeikinAshiSupertrend)->analyzeRegularCandles($candles, 2, 0.2);
+
+        $this->assertNotNull($result);
+        $this->assertSame(-1, $result['direction']);
+        $this->assertSame(1, $result['previous_direction']);
+        $this->assertEqualsWithDelta(90.6875, $result['supertrend_price'], 0.0001);
+        $this->assertSame(71.0, $result['close']);
+    }
 }

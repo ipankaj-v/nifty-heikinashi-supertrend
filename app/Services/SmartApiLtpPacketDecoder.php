@@ -11,7 +11,7 @@ class SmartApiLtpPacketDecoder
      */
     public function decode(string $packet): ?array
     {
-        if (strlen($packet) < 51 || ord($packet[0]) !== 1 || ord($packet[1]) !== 2) {
+        if (strlen($packet) < 51 || ord($packet[0]) !== 1 || ! in_array(ord($packet[1]), [1, 2], true)) {
             return null;
         }
 

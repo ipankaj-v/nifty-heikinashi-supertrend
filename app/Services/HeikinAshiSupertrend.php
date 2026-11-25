@@ -13,6 +13,33 @@ class HeikinAshiSupertrend
      */
     public function analyze(array $candles, int $atrPeriod = 10, float $multiplier = 3.0, float $referenceOffsetPercent = 0.10): ?array
     {
+        return $this->analyzeCandles($candles, $atrPeriod, $multiplier, $referenceOffsetPercent, true);
+    }
+
+    /**
+     * @param  list<array<int, string|int|float|null>>  $candles
+     * @return array{direction: int, previous_direction: int, signal_time: CarbonImmutable, close: float, supertrend_price: float, reference_price: float}|null
+     */
+    public function analyzeRegularCandles(
+        array $candles,
+        int $atrPeriod = 10,
+        float $multiplier = 3.0,
+        float $referenceOffsetPercent = 0.10,
+    ): ?array {
+        return $this->analyzeCandles($candles, $atrPeriod, $multiplier, $referenceOffsetPercent, false);
+    }
+
+    /**
+     * @param  list<array<int, string|int|float|null>>  $candles
+     * @return array{direction: int, previous_direction: int, signal_time: CarbonImmutable, close: float, supertrend_price: float, reference_price: float}|null
+     */
+    private function analyzeCandles(
+        array $candles,
+        int $atrPeriod,
+        float $multiplier,
+        float $referenceOffsetPercent,
+        bool $useHeikinAshi,
+    ): ?array {
         if ($atrPeriod < 1 || $multiplier <= 0 || $referenceOffsetPercent < 0) {
             throw new InvalidArgumentException('Supertrend settings must be positive.');
         }
@@ -32,15 +59,17 @@ class HeikinAshiSupertrend
             $high = (float) $candle[2];
             $low = (float) $candle[3];
             $close = (float) $candle[4];
-            $haClose = ($open + $high + $low + $close) / 4;
-            $haOpen = $index === 0
-                ? ($open + $close) / 2
-                : ($heikinAshi[$index - 1]['open'] + $heikinAshi[$index - 1]['close']) / 2;
+            $haClose = $useHeikinAshi ? ($open + $high + $low + $close) / 4 : $close;
+            $haOpen = $useHeikinAshi
+                ? ($index === 0
+                    ? ($open + $close) / 2
+                    : ($heikinAshi[$index - 1]['open'] + $heikinAshi[$index - 1]['close']) / 2)
+                : $open;
 
             $heikinAshi[] = [
                 'open' => $haOpen,
-                'high' => max($high, $haOpen, $haClose),
-                'low' => min($low, $haOpen, $haClose),
+                'high' => $useHeikinAshi ? max($high, $haOpen, $haClose) : $high,
+                'low' => $useHeikinAshi ? min($low, $haOpen, $haClose) : $low,
                 'close' => $haClose,
                 'time' => (string) $candle[0],
             ];

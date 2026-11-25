@@ -6,7 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 
 class PaperTrade extends Model
 {
+    public const STRATEGY_FUTURES_5M = 'futures_5m';
+
+    public const STRATEGY_ATM_OPTIONS_1M = 'atm_options_1m';
+
     protected $fillable = [
+        'strategy',
         'direction',
         'symbol',
         'token',

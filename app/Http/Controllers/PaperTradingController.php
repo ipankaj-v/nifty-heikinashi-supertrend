@@ -33,11 +33,19 @@ class PaperTradingController extends Controller
             'snapshot' => Cache::get('angelone.latest_snapshot'),
             'last_scan_at' => Cache::get('angelone.last_scan_at'),
             'stream_status' => Cache::get('angelone.stream.status'),
+            'option_strategy' => Cache::get('angelone.atm_options_1m.status'),
             'flip_events' => Cache::get('angelone.flip_events', []),
             'alerts' => PaperAlert::query()->latest('signal_time')->limit(20)->get(),
             'trades' => PaperTrade::query()->latest('signal_time')->limit(20)->get(),
+            'open_trades' => PaperTrade::query()->where('status', 'open')->latest('signal_time')->get(),
             'open_trade' => PaperTrade::query()->where('status', 'open')->latest('signal_time')->first(),
             'realized_pnl' => (float) PaperTrade::query()->where('status', 'closed')->sum('realized_pnl'),
+            'realized_pnl_by_strategy' => PaperTrade::query()
+                ->where('status', 'closed')
+                ->selectRaw('strategy, SUM(realized_pnl) as realized_pnl')
+                ->groupBy('strategy')
+                ->get()
+                ->mapWithKeys(fn (PaperTrade $trade): array => [$trade->strategy => (float) $trade->realized_pnl]),
         ]);
     }
 }

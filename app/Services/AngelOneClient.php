@@ -63,7 +63,7 @@ class AngelOneClient
      */
     public function instruments(): array
     {
-        return Cache::remember('angelone.instrument-master', now()->addHours(12), function (): array {
+        return Cache::remember('angelone.instrument-master.v2', now()->addHours(12), function (): array {
             $path = tempnam(storage_path('app'), 'angelone-instruments-');
 
             if ($path === false) {
@@ -81,7 +81,7 @@ class AngelOneClient
                 $instruments = $this->niftyInstrumentsFromFile($path);
 
                 if ($instruments === []) {
-                    throw new RuntimeException('Angel One instrument master contained no NIFTY futures or options.');
+                    throw new RuntimeException('Angel One instrument master contained no NIFTY futures, options, or spot index.');
                 }
 
                 return $instruments;
@@ -166,9 +166,14 @@ class AngelOneClient
                                 throw new RuntimeException('Angel One returned an invalid instrument-master entry.', previous: $exception);
                             }
 
-                            if (($instrument['name'] ?? null) === 'NIFTY'
+                            $isNiftyDerivative = ($instrument['name'] ?? null) === 'NIFTY'
                                 && ($instrument['exch_seg'] ?? null) === 'NFO'
-                                && in_array($instrument['instrumenttype'] ?? null, ['FUTIDX', 'OPTIDX'], true)) {
+                                && in_array($instrument['instrumenttype'] ?? null, ['FUTIDX', 'OPTIDX'], true);
+                            $isNiftySpot = ($instrument['name'] ?? null) === 'NIFTY'
+                                && ($instrument['exch_seg'] ?? null) === 'NSE'
+                                && ($instrument['instrumenttype'] ?? null) === 'AMXIDX';
+
+                            if ($isNiftyDerivative || $isNiftySpot) {
                                 $instruments[] = $instrument;
                             }
 
@@ -192,12 +197,12 @@ class AngelOneClient
     /**
      * @return list<array<int, string|int|float|null>>
      */
-    public function candles(string $token, string $from, string $to): array
+    public function candles(string $token, string $from, string $to, string $interval = 'FIVE_MINUTE'): array
     {
         $data = $this->authenticatedPost('/rest/secure/angelbroking/historical/v1/getCandleData', [
             'exchange' => 'NFO',
             'symboltoken' => $token,
-            'interval' => 'FIVE_MINUTE',
+            'interval' => $interval,
             'fromdate' => $from,
             'todate' => $to,
         ]);
@@ -256,7 +261,12 @@ class AngelOneClient
                 ? (string) ($body['message'] ?? '')
                 : $response->body();
 
-            if ($response->status() === 403 && str_contains(strtolower($errorMessage), 'access rate')) {
+            $normalizedErrorMessage = strtolower($errorMessage);
+            $isRateLimited = $response->status() === 429
+                || ($response->status() === 403 && str_contains($normalizedErrorMessage, 'access rate'))
+                || str_contains($normalizedErrorMessage, 'too many request');
+
+            if ($isRateLimited) {
                 $retryAt = now()->addMinutes((int) config('angelone.rate_limit_cooldown_minutes'));
                 Cache::put(self::RATE_LIMIT_CACHE_KEY, $retryAt->toIso8601String(), $retryAt);
 

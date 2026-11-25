@@ -16,15 +16,17 @@
         .sound-toggle{background:#fff;color:#315348;border:1px solid #dce7e1;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700}.sound-toggle[aria-pressed=true]{background:#e4f4eb;color:#176348}.sound-toggle:disabled{opacity:.55;cursor:not-allowed}
         .intro{display:flex;justify-content:space-between;align-items:flex-end;margin:42px 0 23px}.eyebrow{font-size:11px;color:#74847b;text-transform:uppercase;letter-spacing:.14em;font-weight:750}.intro h1{font-size:32px;letter-spacing:-1.3px;margin:9px 0 8px}.intro p{margin:0;color:#6b7972;font-size:14px}
         .status-line{justify-content:flex-start;color:#718078;font-size:12px;margin-bottom:20px}
+        .dashboard-tabs{display:flex;gap:8px;margin:24px 0 10px;border-bottom:1px solid #dfe7e2}.dashboard-tab{padding:12px 16px;background:transparent;color:#68776f;border-bottom:3px solid transparent;font-size:13px;font-weight:700}.dashboard-tab[aria-selected=true]{color:#176348;border-color:#176348}
         .setup{border:1px solid #f1d59d;background:#fff9eb;border-radius:14px;padding:17px 19px;margin-bottom:20px;color:#604a20}.setup strong{display:block;margin-bottom:6px}.setup p{margin:0 0 10px;color:#79653b;font-size:13px;line-height:1.55}.setup code{font-size:12px;background:#f7ecd1;padding:2px 5px;border-radius:4px}.setup ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0 0;padding-left:18px;font:12px ui-monospace,monospace}
         .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.card{background:#fff;border:1px solid #e7ece9;border-radius:15px;padding:19px 20px;box-shadow:0 4px 16px #17332805}.metric-label{color:#718078;font-size:12px;font-weight:650}.metric-value{font-size:23px;font-weight:760;letter-spacing:-.7px;margin:12px 0 6px;overflow-wrap:anywhere}.metric-note{font-size:12px;color:#88958e}.positive{color:#16744f}.negative{color:#bf514d}.muted{color:#849189}
         .columns{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,.8fr);gap:16px;margin-bottom:16px}.section-head{margin-bottom:16px}.section-head h2{font-size:15px;margin:0;letter-spacing:-.2px}.section-head span{font-size:11px;color:#8a968f}
         .position-empty{border:1px dashed #dfe7e2;border-radius:11px;padding:23px;text-align:center;color:#87938c;font-size:13px}
         .position{display:flex;justify-content:space-between;align-items:center;gap:16px;background:#f6faf7;border-radius:11px;padding:15px}.position-symbol{font-weight:750;font-size:16px}.position-detail{color:#77867d;font-size:12px;margin-top:6px;line-height:1.6}.chip{padding:5px 8px;color:#196547;background:#e3f3ea}
+        .position-list{display:grid;gap:10px}.strategy-status{display:grid;gap:12px}.strategy-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.strategy-side{background:#f6faf7;border-radius:11px;padding:15px}.strategy-side strong{display:block;margin-bottom:6px}.strategy-side span{font-size:12px;color:#77867d}
         .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#89968f;font-size:10px;text-transform:uppercase;letter-spacing:.09em;font-weight:700;padding:0 10px 11px}td{padding:12px 10px;border-top:1px solid #eef2ef;font-size:12px;color:#405149}td:first-child,th:first-child{padding-left:0}.empty-row{text-align:center;color:#8a968f;padding:24px 8px;font-size:13px}
         .bottom-note{color:#8a968f;font-size:11px;text-align:center;margin-top:22px}.toast{position:fixed;right:24px;bottom:24px;max-width:min(420px,calc(100vw - 32px));background:#18392e;color:white;border-radius:12px;padding:14px 17px;box-shadow:0 12px 35px #0e29234d;font-size:13px;opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none;z-index:5}.toast.show{opacity:1;transform:translateY(0)}.toast.error{background:#833c38}
         @media(max-width:900px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}
-        @media(max-width:560px){.shell{padding:18px 15px 34px}.topbar{align-items:flex-start}.top-actions{gap:8px;align-items:flex-end;flex-direction:column}.intro{margin-top:32px;align-items:flex-start;gap:15px;flex-direction:column}.intro h1{font-size:28px}.metrics{gap:9px}.card{padding:15px}.metric-value{font-size:19px}.setup ul{grid-template-columns:1fr}}
+        @media(max-width:560px){.shell{padding:18px 15px 34px}.topbar{align-items:flex-start}.top-actions{gap:8px;align-items:flex-end;flex-direction:column}.intro{margin-top:32px;align-items:flex-start;gap:15px;flex-direction:column}.intro h1{font-size:28px}.metrics{gap:9px}.card{padding:15px}.metric-value{font-size:19px}.setup ul,.strategy-sides{grid-template-columns:1fr}.dashboard-tabs{gap:0}.dashboard-tab{flex:1;padding:11px 6px;font-size:11px}}
     </style>
 </head>
 <body>
@@ -42,16 +44,7 @@
     </header>
 
     <main>
-        <section class="intro">
-            <div>
-                <div class="eyebrow">Strategy monitor</div>
-                <h1>Signal & paper-trade desk</h1>
-                <p>NIFTY futures · {{ $settings['timeframe'] }} Heikin Ashi · Supertrend flip</p>
-            </div>
-            <span class="paper-tag">Live feed · {{ $settings['timeframe'] }} candles</span>
-        </section>
-
-        <div class="status-line"><span id="stream-message">Waiting for the WebSocket worker.</span><span id="last-scan"></span></div>
+        <div class="status-line"><span id="stream-message">Waiting for the WebSocket worker.</span></div>
 
         @unless ($isConfigured)
             <section class="setup">
@@ -70,40 +63,103 @@
             </section>
         @endunless
 
-        <section class="metrics">
-            <article class="card"><div id="future-label" class="metric-label">NIFTY futures LTP</div><div id="future-price" class="metric-value">—</div><div id="future-symbol" class="metric-note">Waiting for market data</div></article>
-            <article class="card"><div class="metric-label">Supertrend direction</div><div id="trend" class="metric-value">—</div><div class="metric-note">Heikin Ashi · ATR {{ $settings['atrPeriod'] }} · multiplier {{ $settings['multiplier'] }}</div></article>
-            <article class="card"><div class="metric-label">Supertrend value</div><div id="supertrend-price" class="metric-value">—</div><div id="supertrend-note" class="metric-note">Last closed candle</div></article>
-            <article class="card"><div class="metric-label">Futures candle close + {{ number_format((float) $settings['referenceOffset'], 2, '.', '') }}%</div><div id="reference-price" class="metric-value">—</div><div id="reference-note" class="metric-note">Based on the last closed futures candle</div></article>
-            <article class="card"><div class="metric-label">ATM CE · <span id="atm-ce-contract">Waiting for ATM</span></div><div id="atm-ce-price" class="metric-value">—</div><div id="atm-ce-note" class="metric-note">Waiting for option tick</div></article>
-            <article class="card"><div class="metric-label">ATM PE · <span id="atm-pe-contract">Waiting for ATM</span></div><div id="atm-pe-price" class="metric-value">—</div><div id="atm-pe-note" class="metric-note">Waiting for option tick</div></article>
-            <article class="card"><div class="metric-label">Realized paper P&amp;L</div><div id="realized-pnl" class="metric-value">₹0.00</div><div class="metric-note">Closed positions only</div></article>
-        </section>
+        <div class="dashboard-tabs" role="tablist" aria-label="Strategy dashboards">
+            <button id="heikin-tab" class="dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="heikin-dashboard">5-minute Heikin Ashi</button>
+            <button id="options-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="options-dashboard" tabindex="-1">1-minute ATM options</button>
+        </div>
 
-        <section class="columns">
-            <article class="card">
-                <div class="section-head"><h2>Open paper position</h2><span>Exit at 0.10% favorable futures move</span></div>
-                <div id="open-position" class="position-empty">No open paper position.</div>
-            </article>
-            <article class="card">
-                <div class="section-head"><h2>Strategy rules</h2><span>Current settings</span></div>
-                <div class="position">
-                    <div><div class="position-symbol">5-minute flip → directional 0.10% trigger → sell ATM</div><div class="position-detail">Bearish: futures falls 0.10% from flip close → sell monthly CE · Bullish: rises 0.10% from flip close → sell monthly PE<br>{{ $settings['paperLots'] }} lot(s) · paper-only</div></div>
-                    <span class="chip">PAPER</span>
+        <section id="heikin-dashboard" role="tabpanel" aria-labelledby="heikin-tab">
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">Strategy monitor</div>
+                    <h1>5-minute Heikin Ashi Supertrend</h1>
+                    <p>NIFTY futures · ATR {{ $settings['atrPeriod'] }} · multiplier {{ $settings['multiplier'] }}</p>
                 </div>
-                <div class="position-detail" style="padding:12px 3px 0">Exit when NIFTY futures moves a further 0.10% in the favorable direction from entry. No stop-loss is configured; new flips are ignored while a position is open.</div>
-            </article>
+                <span class="paper-tag">Live feed · 5-minute candles</span>
+            </div>
+
+            <section class="metrics">
+                <article class="card"><div id="future-label" class="metric-label">NIFTY futures LTP</div><div id="future-price" class="metric-value">—</div><div id="future-symbol" class="metric-note">Waiting for market data</div></article>
+                <article class="card"><div class="metric-label">Supertrend direction</div><div id="trend" class="metric-value">—</div><div class="metric-note">Heikin Ashi · ATR {{ $settings['atrPeriod'] }} · multiplier {{ $settings['multiplier'] }}</div></article>
+                <article class="card"><div class="metric-label">Supertrend value</div><div id="supertrend-price" class="metric-value">—</div><div id="supertrend-note" class="metric-note">Last closed candle</div></article>
+                <article class="card">                <div class="metric-label">Last closed futures candle</div><div id="reference-price" class="metric-value">—</div><div id="reference-note" class="metric-note">Based on the latest closed 5-minute candle</div></article>
+                <article class="card"><div class="metric-label">Realized paper P&amp;L</div><div id="realized-pnl-heikin" class="metric-value">₹0.00</div><div class="metric-note">5-minute strategy · closed positions only</div></article>
+            </section>
+
+            <div class="status-line"><span id="last-scan"></span></div>
+
+            <section class="columns">
+                <article class="card">
+                    <div class="section-head"><h2>Open 5-minute paper position</h2><span>Exit and reverse on opposite Supertrend flip</span></div>
+                    <div id="heikin-open-position" class="position-empty">No open paper position.</div>
+                </article>
+                <article class="card">
+                    <div class="section-head"><h2>5-minute strategy rules</h2><span>Current settings</span></div>
+                    <div class="position">
+                        <div><div class="position-symbol">Closed 5-minute Supertrend flip → sell monthly ATM</div><div class="position-detail">Green to red: sell CE · red to green: sell PE · reverse on the next opposite flip<br>{{ $settings['paperLots'] }} lot(s) · paper-only</div></div>
+                        <span class="chip">PAPER</span>
+                    </div>
+                    <div class="position-detail" style="padding:12px 3px 0">Enter on the first futures tick after a closed flip. The opposite closed flip exits the current option and opens the other side. New entries use next month’s expiry during the final five NSE trading sessions; weekends and listed NSE holidays are excluded. At 3:25 pm on expiry day, an open position rolls to next month’s ATM contract on the same side.</div>
+                </article>
+            </section>
+
+            <section class="card" style="margin-bottom:16px">
+                <div class="section-head"><h2>Recent 5-minute signal alerts</h2><span>Latest 20 · newest first</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Entry time</th><th>Flip</th><th>Flip close</th><th>NIFTY entry</th><th>Paper action</th><th>Option LTP</th></tr></thead><tbody id="alerts-body"><tr><td class="empty-row" colspan="6">No entry alerts yet.</td></tr></tbody></table></div>
+            </section>
+
+            <section class="card">
+                <div class="section-head"><h2>5-minute paper-trade history</h2><span>Latest 20 positions</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Entry time</th><th>Contract</th><th>Qty</th><th>Entry premium</th><th>Exit premium</th><th>NIFTY entry</th><th>NIFTY exit</th><th>Realized P&amp;L</th><th>Status</th></tr></thead><tbody id="heikin-trades-body"><tr><td class="empty-row" colspan="9">No paper trades yet.</td></tr></tbody></table></div>
+            </section>
         </section>
 
-        <section class="card" style="margin-bottom:16px">
-            <div class="section-head"><h2>Recent signal alerts</h2><span>Latest 20 · newest first</span></div>
-            <div class="table-wrap"><table><thead><tr><th>Entry time</th><th>Flip</th><th>Flip close</th><th>Reference +0.10%</th><th>Entry trigger</th><th>NIFTY entry</th><th>Paper action</th><th>Option LTP</th></tr></thead><tbody id="alerts-body"><tr><td class="empty-row" colspan="8">No entry alerts yet.</td></tr></tbody></table></div>
+        <section id="options-dashboard" role="tabpanel" aria-labelledby="options-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">Strategy monitor</div>
+                    <h1>1-minute ATM CE/PE Supertrend</h1>
+                    <p>Regular OHLC option candles · ATR {{ $settings['atrPeriod'] }} · multiplier {{ $settings['multiplier'] }}</p>
+                </div>
+                <span class="paper-tag">Live feed · 1-minute ATM option candles</span>
+            </div>
+
+            <section class="metrics">
+                <article class="card"><div class="metric-label">NIFTY spot LTP · ATM reference</div><div id="option-spot-price" class="metric-value">—</div><div id="option-spot-symbol" class="metric-note">Waiting for NIFTY spot data</div></article>
+                <article class="card"><div class="metric-label">ATM CE · <span id="atm-ce-contract">Waiting for ATM</span></div><div id="atm-ce-price" class="metric-value">—</div><div id="atm-ce-note" class="metric-note">Waiting for option tick</div></article>
+                <article class="card"><div class="metric-label">ATM PE · <span id="atm-pe-contract">Waiting for ATM</span></div><div id="atm-pe-price" class="metric-value">—</div><div id="atm-pe-note" class="metric-note">Waiting for option tick</div></article>
+                <article class="card"><div class="metric-label">Realized paper P&amp;L</div><div id="realized-pnl-options" class="metric-value">₹0.00</div><div class="metric-note">1-minute strategy · closed positions only</div></article>
+            </section>
+
+            <section class="card" style="margin-bottom:16px">
+                <div class="section-head"><h2>ATM option Supertrend status</h2><span>Current strike and closed-candle direction</span></div>
+                <div id="option-strategy-status" class="strategy-status">
+                    <div class="position-empty">Waiting for the current ATM CE and PE contracts.</div>
+                </div>
+                <div id="option-strategy-rule" class="position-detail" style="padding:12px 3px 0">Entry: option Supertrend flips green to red, the opposite option is green, and the red option closes below the previous candle low. Exit: the held option flips red to green on a closed 1-minute candle.</div>
+            </section>
+
+            <section class="columns">
+                <article class="card">
+                    <div class="section-head"><h2>Open 1-minute paper position</h2><span>Managed independently</span></div>
+                    <div id="options-open-position" class="position-empty">No open paper position.</div>
+                </article>
+                <article class="card">
+                    <div class="section-head"><h2>1-minute strategy rules</h2><span>Current ATM options · weekly expiry</span></div>
+                    <div class="position">
+                        <div><div class="position-symbol">Green → red flip → prior-low close → short ATM</div><div class="position-detail">The opposite ATM option must be green. Entry is confirmed by a red option candle closing below the previous candle low.<br><span id="option-lot-summary">{{ $settings['paperLots'] }} lot(s) · 65 qty per lot</span> · paper-only</div></div>
+                        <span class="chip">PAPER</span>
+                    </div>
+                    <div class="position-detail" style="padding:12px 3px 0">Exit when the held option flips red to green on a closed 1-minute candle. The 9:15 candle is confirmed at 9:16. Prior-session candles are reused so the Supertrend can be ready near the open; if history is unavailable, entries wait until the required candle history is available.</div>
+                </article>
+            </section>
+
+            <section class="card">
+                <div class="section-head"><h2>1-minute paper-trade history</h2><span>Latest 20 positions</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Entry time</th><th>Contract</th><th>Qty</th><th>Entry premium</th><th>Exit premium</th><th>NIFTY spot entry</th><th>NIFTY spot exit</th><th>Realized P&amp;L</th><th>Status</th></tr></thead><tbody id="options-trades-body"><tr><td class="empty-row" colspan="9">No paper trades yet.</td></tr></tbody></table></div>
+            </section>
         </section>
 
-        <section class="card">
-            <div class="section-head"><h2>Paper-trade history</h2><span>Latest 20 positions</span></div>
-            <div class="table-wrap"><table><thead><tr><th>Entry time</th><th>Contract</th><th>Qty</th><th>Entry premium</th><th>Exit premium</th><th>NIFTY entry</th><th>NIFTY exit</th><th>Realized P&amp;L</th><th>Status</th></tr></thead><tbody id="trades-body"><tr><td class="empty-row" colspan="9">No paper trades yet.</td></tr></tbody></table></div>
-        </section>
         <p class="bottom-note">Market-data powered by Angel One SmartAPI. This app records simulated positions only and never submits orders.</p>
     </main>
 </div>
@@ -112,12 +168,12 @@
     const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
     const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
     const tickDateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'medium' });
-    const referenceOffsetPercent = {{ (float) $settings['referenceOffset'] }};
     let knownAlertIds = new Set();
     let knownFlipEventIds = new Set();
     let flipSoundEnabled = false;
     let flipAudioContext = null;
     let toastTimer;
+    let activeDashboard = 'heikin';
 
     function escapeHtml(value) {
         return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -146,6 +202,73 @@
         toastTimer = setTimeout(() => toast.classList.remove('show'), 4200);
     }
 
+    const dashboardTabs = [
+        {
+            name: 'heikin',
+            button: document.getElementById('heikin-tab'),
+            panel: document.getElementById('heikin-dashboard'),
+        },
+        {
+            name: 'options',
+            button: document.getElementById('options-tab'),
+            panel: document.getElementById('options-dashboard'),
+        },
+    ];
+
+    function selectDashboard(name) {
+        activeDashboard = name;
+
+        for (const tab of dashboardTabs) {
+            const isSelected = tab.name === name;
+            tab.button.setAttribute('aria-selected', String(isSelected));
+            tab.button.tabIndex = isSelected ? 0 : -1;
+            tab.panel.hidden = !isSelected;
+        }
+    }
+
+    dashboardTabs.forEach((tab, index) => {
+        tab.button.addEventListener('click', () => selectDashboard(tab.name));
+        tab.button.addEventListener('keydown', (event) => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+
+            event.preventDefault();
+            const nextIndex = event.key === 'ArrowRight'
+                ? (index + 1) % dashboardTabs.length
+                : (index - 1 + dashboardTabs.length) % dashboardTabs.length;
+            const nextTab = dashboardTabs[nextIndex];
+            selectDashboard(nextTab.name);
+            nextTab.button.focus();
+        });
+    });
+
+    function updatePnl(elementId, value) {
+        const pnl = Number(value || 0);
+        const element = document.getElementById(elementId);
+        element.textContent = money(pnl);
+        element.className = 'metric-value ' + (pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : '');
+    }
+
+    function renderOpenPositions(elementId, positions) {
+        const element = document.getElementById(elementId);
+        element.className = positions.length ? 'position-list' : 'position-empty';
+        element.innerHTML = positions.length
+            ? positions.map((position) => {
+                const strategyName = position.strategy === 'atm_options_1m' ? '1-minute ATM Supertrend' : '5-minute futures Supertrend';
+                const exitDetail = position.strategy === 'atm_options_1m'
+                    ? 'Exit on held option red-to-green flip'
+                    : 'Exit and reverse on opposite futures Supertrend flip';
+
+                return `<div class="position"><div><div class="position-symbol">${escapeHtml(position.symbol)} <span class="chip">SELL ${escapeHtml(position.direction)}</span></div><div class="position-detail">${escapeHtml(strategyName)} · ${Number(position.quantity).toLocaleString('en-IN')} qty · ${escapeHtml(position.expiry)} expiry · ${escapeHtml(position.strike)} strike<br>Opened ${escapeHtml(time(position.entry_time || position.signal_time))} · ${escapeHtml(exitDetail)}</div></div><div style="text-align:right"><strong>${escapeHtml(money(position.entry_price))}</strong><div class="position-detail">entry premium</div></div></div>`;
+            }).join('')
+            : 'No open paper position.';
+    }
+
+    function renderTradeHistory(elementId, trades) {
+        document.getElementById(elementId).innerHTML = trades.length
+            ? trades.map((trade) => `<tr><td>${escapeHtml(time(trade.entry_time || trade.signal_time))}</td><td>${escapeHtml(trade.symbol)}</td><td>${Number(trade.quantity).toLocaleString('en-IN')}</td><td>${escapeHtml(money(trade.entry_price))}</td><td>${escapeHtml(money(trade.exit_price))}</td><td>${escapeHtml(money(trade.entry_futures_price))}</td><td>${escapeHtml(money(trade.exit_futures_price))}</td><td class="${Number(trade.realized_pnl || 0) >= 0 ? 'positive' : 'negative'}">${escapeHtml(money(trade.realized_pnl))}</td><td>${escapeHtml(trade.status.toUpperCase())}</td></tr>`).join('')
+            : '<tr><td class="empty-row" colspan="9">No paper trades yet.</td></tr>';
+    }
+
     function playFlipSound() {
         if (!flipSoundEnabled || !flipAudioContext) return;
 
@@ -170,12 +293,13 @@
     function renderDashboard(data) {
         const dot = document.getElementById('status-dot');
         const stream = data.stream_status;
+        const optionStrategy = data.option_strategy;
         const soundButton = document.getElementById('flip-sound-toggle');
         soundButton.disabled = false;
         const snapshot = data.snapshot;
         const pendingEntry = stream?.pending_entry;
         const hasAtmSupport = Boolean(stream && Object.prototype.hasOwnProperty.call(stream, 'atm_strike'));
-        const workerNeedsRestart = Boolean(data.configured && stream?.heartbeat_at && !hasAtmSupport);
+        const hasNiftySpotSupport = Boolean(stream && Object.prototype.hasOwnProperty.call(stream, 'spot_token'));
         const hasSupertrendValue = snapshot?.supertrend_price !== null
             && snapshot?.supertrend_price !== undefined
             && Number.isFinite(Number(snapshot.supertrend_price));
@@ -184,6 +308,11 @@
         const tickIsRecent = stream?.last_tick_at
             && Date.now() - new Date(stream.last_tick_at).getTime() < 90000;
         const hasLivePrice = Boolean(tickIsRecent && stream?.live_price !== null && stream?.live_price !== undefined);
+        const hasNiftySpotPrice = stream?.live_spot_price !== null && stream?.live_spot_price !== undefined;
+        const spotFeedUnavailable = Boolean(tickIsRecent && !hasNiftySpotPrice);
+        const workerNeedsRestart = Boolean(data.configured
+            && stream?.heartbeat_at
+            && (!hasAtmSupport || !hasNiftySpotSupport || spotFeedUnavailable));
         const isConnected = Boolean(data.configured && heartbeatIsRecent && !['reconnecting', 'error', 'stopped'].includes(stream.state));
         document.getElementById('connection-status').textContent = !data.configured
             ? 'Setup required'
@@ -193,7 +322,7 @@
         dot.classList.toggle('ok', isConnected);
 
         const minimumCandles = {{ (int) $settings['atrPeriod'] + 2 }};
-        document.getElementById('stream-message').textContent = !data.configured
+        const streamMessage = !data.configured
             ? 'Add Angel One settings to the server .env file.'
             : !heartbeatIsRecent
                 ? 'Start one worker with php artisan angelone:stream.'
@@ -204,16 +333,35 @@
                     : stream.state === 'error'
                         ? 'Candle processing failed; check the Laravel log.'
                         : workerNeedsRestart
-                            ? 'This worker predates the Supertrend-value and ATM quote updates. Stop it with Ctrl+C and rerun php artisan angelone:stream.'
+                            ? 'This worker predates the NIFTY spot ATM reference. Stop it with Ctrl+C and rerun php artisan angelone:stream.'
                         : !tickIsRecent
                             ? 'WebSocket connected; waiting for NIFTY futures ticks.'
                         : pendingEntry
-                            ? `Waiting for ${pendingEntry.direction} entry · NIFTY ${money(pendingEntry.entry_trigger_price)} to sell monthly ${pendingEntry.option_type}.`
+                            ? `${pendingEntry.direction} flip · next NIFTY tick sells monthly ${pendingEntry.option_type}.`
                         : stream.state === 'warming_up'
-                            ? stream.history_retry_at
+                            ? stream.history_gap_pending
+                                ? `WebSocket live · candle-history gap; 5-minute signals paused until backfill retry at ${tickTime(stream.history_retry_at)}.`
+                                : stream.history_retry_at
                                 ? `WebSocket live · historical backfill retry at ${tickTime(stream.history_retry_at)}; warming up ${stream.candle_count || 0}/${minimumCandles} closed candles.`
                                 : `WebSocket live · warming up ${stream.candle_count || 0}/${minimumCandles} closed candles.`
                             : `WebSocket live · ${stream.candle_count || 0} closed candles ready.`;
+        document.getElementById('stream-message').textContent = activeDashboard === 'options'
+            ? !data.configured
+                ? 'Add Angel One settings to the server .env file.'
+                : !heartbeatIsRecent
+                    ? 'Start one worker with php artisan angelone:stream.'
+                    : stream?.state === 'reconnecting'
+                        ? 'WebSocket disconnected; the worker is retrying.'
+                        : stream?.state === 'stopped'
+                            ? 'Restart the stream worker for the new market session.'
+                            : stream?.state === 'error'
+                                ? 'Option candle processing failed; check the Laravel log.'
+                                : workerNeedsRestart
+                                    ? 'This worker predates NIFTY spot ATM selection. Restart php artisan angelone:stream.'
+                                : optionStrategy
+                                    ? `WebSocket live · ATM ${optionStrategy.atm_strike || ''} · CE ${optionStrategy.ce.candle_count}/${optionStrategy.minimum_candles}, PE ${optionStrategy.pe.candle_count}/${optionStrategy.minimum_candles} closed candles.`
+                                    : 'WebSocket live · waiting for ATM CE/PE 1-minute candles.'
+            : streamMessage;
 
         document.getElementById('future-label').textContent = hasLivePrice ? 'NIFTY futures LTP' : 'Last NIFTY futures close';
         document.getElementById('future-price').textContent = hasLivePrice
@@ -226,6 +374,14 @@
             : snapshot
                 ? `${snapshot.futures_symbol} · closed candle`
                 : 'Waiting for market data';
+        document.getElementById('option-spot-price').textContent = hasNiftySpotPrice
+            ? money(stream.live_spot_price)
+            : '—';
+        document.getElementById('option-spot-symbol').textContent = hasNiftySpotPrice
+            ? `${stream.spot_symbol || 'NIFTY spot'} · tick ${tickTime(stream.last_spot_tick_at)}`
+            : workerNeedsRestart
+                ? 'No NIFTY spot ticks received · restart the stream worker'
+                : 'Waiting for NIFTY spot tick';
         const trend = document.getElementById('trend');
         trend.textContent = snapshot
             ? snapshot.direction.toUpperCase()
@@ -239,9 +395,9 @@
             : workerNeedsRestart
                 ? 'Restart stream worker to enable this value'
                 : 'Available after the next closed candle';
-        document.getElementById('reference-price').textContent = snapshot ? money(snapshot.reference_price) : '—';
+        document.getElementById('reference-price').textContent = snapshot ? money(snapshot.futures_price) : '—';
         document.getElementById('reference-note').textContent = snapshot
-            ? `Futures close ${money(snapshot.futures_price)} + ${referenceOffsetPercent.toFixed(2)}% · 5-minute candle opened ${tickTime(snapshot.candle_time)}`
+            ? `5-minute candle opened ${tickTime(snapshot.candle_time)}`
             : 'Waiting for a closed futures candle';
 
         for (const optionType of ['ce', 'pe']) {
@@ -254,30 +410,67 @@
                 ? `ATM ${stream.atm_target_strike || ''} unavailable; check Laravel log`
                 : !hasAtmSupport
                     ? 'Restart stream worker to enable ATM quotes'
+                    : workerNeedsRestart
+                        ? 'Restart stream worker to enable NIFTY spot ATM selection'
                 : stream?.atm_strike
-                    ? `Futures ATM ${stream.atm_strike} · ${stream.atm_expiry || 'monthly expiry'} · ${quoteTime ? 'tick ' + tickTime(quoteTime) : 'waiting for option tick'}`
-                    : 'Waiting for NIFTY futures tick';
+                    ? `NIFTY spot ATM ${stream.atm_strike} · weekly expiry ${stream.atm_expiry || 'selecting'} · ${quoteTime ? 'tick ' + tickTime(quoteTime) : 'waiting for option tick'}`
+                    : 'Waiting for NIFTY spot tick';
         }
 
-        const pnl = Number(data.realized_pnl || 0);
-        const pnlElement = document.getElementById('realized-pnl');
-        pnlElement.textContent = money(pnl);
-        pnlElement.className = 'metric-value ' + (pnl > 0 ? 'positive' : pnl < 0 ? 'negative' : '');
+        const realizedPnlByStrategy = data.realized_pnl_by_strategy || {};
+        updatePnl('realized-pnl-heikin', realizedPnlByStrategy.futures_5m);
+        updatePnl('realized-pnl-options', realizedPnlByStrategy.atm_options_1m);
 
-        const open = data.open_trade;
-        document.getElementById('open-position').innerHTML = open
-            ? `<div class="position"><div><div class="position-symbol">${escapeHtml(open.symbol)} <span class="chip">SELL ${escapeHtml(open.direction)}</span></div><div class="position-detail">${Number(open.quantity).toLocaleString('en-IN')} qty · monthly expiry ${escapeHtml(open.expiry)} · ${escapeHtml(open.strike)} strike<br>Opened ${escapeHtml(time(open.entry_time || open.signal_time))} · NIFTY entry ${escapeHtml(money(open.entry_futures_price))} · target ${escapeHtml(money(open.futures_target_price))}</div></div><div style="text-align:right"><strong>${escapeHtml(money(open.entry_price))}</strong><div class="position-detail">entry premium</div></div></div>`
-            : '<div class="position-empty">No open paper position.</div>';
+        const allOpenPositions = data.open_trades || (data.open_trade ? [data.open_trade] : []);
+        renderOpenPositions('heikin-open-position', allOpenPositions.filter((position) => position.strategy !== 'atm_options_1m'));
+        renderOpenPositions('options-open-position', allOpenPositions.filter((position) => position.strategy === 'atm_options_1m'));
+
+        const optionStrategyStatus = document.getElementById('option-strategy-status');
+        if (!optionStrategy) {
+            optionStrategyStatus.innerHTML = workerNeedsRestart
+                ? '<div class="position-empty">Restart the stream worker to load ATM CE/PE Supertrend values.</div>'
+                : '<div class="position-empty">Waiting for the current ATM CE and PE contracts.</div>';
+        } else {
+            const renderOptionSide = (label, side) => {
+                const direction = side.direction
+                    ? side.direction.toUpperCase()
+                    : optionStrategy.history_error
+                        ? 'HISTORY DELAYED'
+                        : 'WARMING UP';
+                const directionClass = side.direction === 'green' ? 'positive' : side.direction === 'red' ? 'negative' : 'muted';
+                const readiness = `${side.candle_count}/${optionStrategy.minimum_candles} closed candles`;
+
+                return `<div class="strategy-side"><strong>${label} · ${escapeHtml(side.symbol)} · <span class="${directionClass}">${escapeHtml(direction)}</span></strong><span>Supertrend ${escapeHtml(money(side.supertrend_price))} · ${escapeHtml(readiness)}${side.candle_time ? ` · last closed ${escapeHtml(time(side.candle_time))}` : ''}</span></div>`;
+            };
+            const pending = optionStrategy.pending_entry;
+            const position = optionStrategy.open_position;
+            const callLotSize = Number(optionStrategy.ce.lot_size || 65);
+            const putLotSize = Number(optionStrategy.pe.lot_size || 65);
+            const paperLots = {{ max(1, (int) $settings['paperLots']) }};
+            document.getElementById('option-lot-summary').textContent = callLotSize === putLotSize
+                ? `${paperLots} lot(s) × ${callLotSize} = ${paperLots * callLotSize} qty`
+                : `${paperLots} lot(s) · CE ${callLotSize} / PE ${putLotSize} qty per lot`;
+            const historyRetry = optionStrategy.history_retry_at
+                ? ` History backfill retry at ${tickTime(optionStrategy.history_retry_at)}.`
+                : '';
+            optionStrategyStatus.innerHTML = `<div class="strategy-sides">${renderOptionSide('ATM CE', optionStrategy.ce)}${renderOptionSide('ATM PE', optionStrategy.pe)}</div><div class="position-detail">NIFTY spot reference ${escapeHtml(money(stream?.atm_reference_price))} · ATM ${escapeHtml(optionStrategy.atm_strike)} · weekly expiry ${escapeHtml(optionStrategy.expiry)} · ATR ${escapeHtml(optionStrategy.atr_period)} · multiplier ${escapeHtml(optionStrategy.multiplier)}</div>`;
+            document.getElementById('option-strategy-rule').textContent = position
+                ? `Open short ${position.option_type} · ${position.symbol}. Exit when this held option’s Supertrend flips red to green on a closed 1-minute candle.`
+                : pending
+                    ? `Waiting to short ${pending.option_type}: the opposite option must be green and the selected option must close below its previous candle low.`
+                    : optionStrategy.history_error
+                        ? `Option history is incomplete: ${optionStrategy.history_error}. Signals wait until enough closed candles are available.${historyRetry}`
+                    : 'Entry: an option Supertrend flips green to red, the opposite option is green, and the red option closes below the previous candle low. Exit: the held option flips red to green on a closed 1-minute candle.';
+        }
 
         const alerts = data.alerts || [];
         document.getElementById('alerts-body').innerHTML = alerts.length
-            ? alerts.map((alert) => `<tr><td>${escapeHtml(time(alert.entry_time || alert.signal_time))}</td><td class="${alert.direction === 'bearish' ? 'negative' : 'positive'}">${escapeHtml(alert.direction.toUpperCase())}</td><td>${escapeHtml(money(alert.futures_price))}</td><td>${escapeHtml(money(alert.reference_price))}</td><td>${escapeHtml(money(alert.entry_trigger_price))}</td><td>${escapeHtml(money(alert.entry_futures_price))}</td><td>SELL ${escapeHtml(alert.option_type)} · ${escapeHtml(alert.strike)} monthly</td><td>${escapeHtml(money(alert.option_price))}</td></tr>`).join('')
-            : '<tr><td class="empty-row" colspan="8">No entry alerts yet.</td></tr>';
+            ? alerts.map((alert) => `<tr><td>${escapeHtml(time(alert.entry_time || alert.signal_time))}</td><td class="${alert.direction === 'bearish' ? 'negative' : 'positive'}">${escapeHtml(alert.direction.toUpperCase())}</td><td>${escapeHtml(money(alert.futures_price))}</td><td>${escapeHtml(money(alert.entry_futures_price))}</td><td>SELL ${escapeHtml(alert.option_type)} · ${escapeHtml(alert.strike)} monthly</td><td>${escapeHtml(money(alert.option_price))}</td></tr>`).join('')
+            : '<tr><td class="empty-row" colspan="6">No entry alerts yet.</td></tr>';
 
         const trades = data.trades || [];
-        document.getElementById('trades-body').innerHTML = trades.length
-            ? trades.map((trade) => `<tr><td>${escapeHtml(time(trade.entry_time || trade.signal_time))}</td><td>${escapeHtml(trade.symbol)}</td><td>${Number(trade.quantity).toLocaleString('en-IN')}</td><td>${escapeHtml(money(trade.entry_price))}</td><td>${escapeHtml(money(trade.exit_price))}</td><td>${escapeHtml(money(trade.entry_futures_price))}</td><td>${escapeHtml(money(trade.exit_futures_price))}</td><td class="${Number(trade.realized_pnl || 0) >= 0 ? 'positive' : 'negative'}">${escapeHtml(money(trade.realized_pnl))}</td><td>${escapeHtml(trade.status.toUpperCase())}</td></tr>`).join('')
-            : '<tr><td class="empty-row" colspan="9">No paper trades yet.</td></tr>';
+        renderTradeHistory('heikin-trades-body', trades.filter((trade) => trade.strategy !== 'atm_options_1m'));
+        renderTradeHistory('options-trades-body', trades.filter((trade) => trade.strategy === 'atm_options_1m'));
 
         document.getElementById('last-scan').textContent = data.last_scan_at
             ? 'Last closed candle ' + time(data.last_scan_at)

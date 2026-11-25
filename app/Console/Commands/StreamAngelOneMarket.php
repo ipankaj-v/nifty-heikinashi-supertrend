@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\AngelOneClient;
+use App\Services\AtmOptionSupertrendStrategy;
 use App\Services\FiveMinuteCandleAggregator;
 use App\Services\PaperTradingScanner;
 use App\Services\SmartApiLtpPacketDecoder;
@@ -24,7 +25,7 @@ use WebSocket\Middleware\PingInterval;
 use WebSocket\Middleware\PingResponder;
 
 #[Signature('angelone:stream')]
-#[Description('Stream NIFTY futures ticks and process five-minute paper-trading signals')]
+#[Description('Stream NIFTY futures and ATM option ticks for paper-trading strategies')]
 class StreamAngelOneMarket extends Command
 {
     private const LOCK_KEY = 'angelone.stream-worker';
@@ -34,6 +35,7 @@ class StreamAngelOneMarket extends Command
     public function handle(
         AngelOneClient $angelOne,
         PaperTradingScanner $scanner,
+        AtmOptionSupertrendStrategy $optionStrategy,
         SmartApiLtpPacketDecoder $decoder,
     ): int {
         if (! $angelOne->isConfigured()) {
@@ -56,13 +58,50 @@ class StreamAngelOneMarket extends Command
             $historyBackfillStartedAt = $now->startOfMinute()->subMinutes($now->minute % FiveMinuteCandleAggregator::INTERVAL_MINUTES);
             $contract = $scanner->streamContract($now);
             $future = $contract['future'];
+            $spot = $contract['spot'];
             $instruments = $contract['instruments'];
             $cacheKey = 'angelone.stream.candles.'.hash('sha256', $now->toDateString().'|'.$future['token']);
             $candles = Cache::get($cacheKey, []);
             $candles = is_array($candles) ? $candles : [];
+            $hasCachedCandles = $candles !== [];
+            $lastScanAt = Cache::get('angelone.last_scan_at');
+
+            if ($hasCachedCandles) {
+                $cachedCandleEnd = CarbonImmutable::parse(
+                    (string) $candles[array_key_last($candles)][0],
+                    config('angelone.timezone'),
+                )->addMinutes(FiveMinuteCandleAggregator::INTERVAL_MINUTES);
+
+                if (is_string($lastScanAt)) {
+                    $lastProcessedAt = CarbonImmutable::parse($lastScanAt, config('angelone.timezone'));
+
+                    if ($lastProcessedAt->isSameDay($now)) {
+                        $historyBackfillStartedAt = $lastProcessedAt->startOfMinute()->subMinutes(
+                            $lastProcessedAt->minute % FiveMinuteCandleAggregator::INTERVAL_MINUTES,
+                        );
+                    } else {
+                        $historyBackfillStartedAt = $cachedCandleEnd;
+                    }
+                } else {
+                    $historyBackfillStartedAt = $cachedCandleEnd;
+                }
+            }
+
             $historyError = null;
             $historyRetryAt = null;
             $historyBackfillPending = false;
+            $candleGapPending = false;
+            $gapCacheKey = 'angelone.stream.candle_gap.'.hash('sha256', $now->toDateString().'|'.$future['token']);
+            $cachedGapStart = Cache::get($gapCacheKey);
+
+            if (is_string($cachedGapStart)) {
+                $historyBackfillStartedAt = CarbonImmutable::parse($cachedGapStart, config('angelone.timezone'));
+                $historyBackfillPending = true;
+                $candleGapPending = true;
+                $historyError = 'Recovering a NIFTY candle-history gap before resuming 5-minute signals.';
+                Cache::forget('angelone.pending_entry');
+            }
+
             $pendingEntry = Cache::get('angelone.pending_entry');
 
             if (is_array($pendingEntry)
@@ -77,7 +116,13 @@ class StreamAngelOneMarket extends Command
                 );
 
                 if ($historicalCandles !== []) {
-                    $candles = $historicalCandles;
+                    $candles = $scanner->mergeClosedCandles($candles, $historicalCandles);
+                    $candles = array_slice($candles, -500);
+                    $historyBackfillPending = false;
+                    $candleGapPending = false;
+                    $historyError = null;
+                    $historyRetryAt = null;
+                    Cache::forget($gapCacheKey);
                     Cache::put($cacheKey, $candles, now()->addHours(12));
                     $this->info('Loaded '.count($candles).' closed candles from recent sessions for indicator history.');
                 } else {
@@ -121,7 +166,16 @@ class StreamAngelOneMarket extends Command
             Cache::forget('angelone.open_trade_state');
 
             if ($candles !== []) {
-                $scanner->processClosedCandles($candles, $future, $now, false);
+                if ($hasCachedCandles) {
+                    $scanner->processClosedCandlesSince(
+                        $candles,
+                        $future,
+                        $now,
+                        $historyBackfillStartedAt,
+                    );
+                } else {
+                    $scanner->processClosedCandles($candles, $future, $now, false);
+                }
             }
 
             $aggregator = new FiveMinuteCandleAggregator;
@@ -139,10 +193,12 @@ class StreamAngelOneMarket extends Command
             $lastAtmLookupAt = 0;
             $lastFuturePrice = null;
             $lastFutureTickTime = null;
+            $lastNiftySpotPrice = null;
+            $lastNiftySpotTickTime = null;
 
-            $this->info("Streaming {$future['symbol']} ({$future['token']}); paper-only, no orders will be sent.");
-            $this->info('Historical candles seed the indicator; paper signals are evaluated only after a five-minute candle closes.');
-            $this->info('ATM CE/PE quotes follow the live futures price.');
+            $this->info("Streaming {$future['symbol']} ({$future['token']}) and {$spot['symbol']} ({$spot['token']}); paper-only, no orders will be sent.");
+            $this->info('Paper signals are evaluated after closed candles: five-minute NIFTY futures and one-minute ATM options.');
+            $this->info('ATM CE/PE quotes and the separate option Supertrend strategy follow the live NIFTY spot price.');
 
             Cache::put(self::STATUS_KEY, [
                 'state' => 'connecting',
@@ -152,6 +208,11 @@ class StreamAngelOneMarket extends Command
                 'heartbeat_at' => now()->toIso8601String(),
                 'live_price' => null,
                 'last_tick_at' => null,
+                'spot_symbol' => $spot['symbol'],
+                'spot_token' => (string) $spot['token'],
+                'live_spot_price' => null,
+                'last_spot_tick_at' => null,
+                'atm_reference_price' => null,
                 'atm_strike' => null,
                 'atm_expiry' => null,
                 'atm_ce_symbol' => null,
@@ -164,6 +225,7 @@ class StreamAngelOneMarket extends Command
                 'pending_entry' => Cache::get('angelone.pending_entry'),
                 'last_error' => $historyError,
                 'history_retry_at' => $historyRetryAt?->toIso8601String(),
+                'history_gap_pending' => $candleGapPending,
             ], now()->addMinutes(2));
 
             $credentials = $angelOne->websocketCredentials();
@@ -221,6 +283,7 @@ class StreamAngelOneMarket extends Command
                         ->onBinary(function (WebSocketClient $client, Connection $connection, Binary $message) use (
                             $decoder,
                             $future,
+                            $spot,
                             $aggregator,
                             &$candles,
                             &$lastStatusUpdate,
@@ -234,14 +297,19 @@ class StreamAngelOneMarket extends Command
                             &$lastAtmLookupAt,
                             &$lastFuturePrice,
                             &$lastFutureTickTime,
+                            &$lastNiftySpotPrice,
+                            &$lastNiftySpotTickTime,
                             &$historyError,
                             &$historyRetryAt,
                             &$historyBackfillPending,
+                            &$historyBackfillStartedAt,
+                            &$candleGapPending,
                             $sessionDate,
-                            $historyBackfillStartedAt,
                             $cacheKey,
+                            $gapCacheKey,
                             $instruments,
                             $scanner,
+                            $optionStrategy,
                             $angelOne,
                         ): void {
                             $tick = $decoder->decode($message->getContent());
@@ -251,8 +319,9 @@ class StreamAngelOneMarket extends Command
                             }
 
                             $isFutureTick = $tick['token'] === (string) $future['token'];
+                            $isSpotTick = $tick['token'] === (string) $spot['token'];
 
-                            if (! $isFutureTick && ! in_array($tick['token'], $subscribedOptionTokens, true)) {
+                            if (! $isFutureTick && ! $isSpotTick && ! in_array($tick['token'], $subscribedOptionTokens, true)) {
                                 return;
                             }
 
@@ -289,6 +358,7 @@ class StreamAngelOneMarket extends Command
                                     }
 
                                     $candles = $scanner->mergeClosedCandles($candles, $historicalCandles);
+                                    $candles = array_slice($candles, -500);
                                     Cache::put($cacheKey, $candles, now()->addHours(12));
                                     Cache::forget('angelone.pending_entry');
                                     $result = $scanner->processClosedCandlesSince(
@@ -301,6 +371,8 @@ class StreamAngelOneMarket extends Command
                                     $historyError = null;
                                     $historyRetryAt = null;
                                     $historyBackfillPending = false;
+                                    $candleGapPending = false;
+                                    Cache::forget($gapCacheKey);
                                     $ready = $result['status'] !== 'warming_up';
 
                                     Log::info('Angel One historical candle backfill succeeded after cooldown.', [
@@ -313,6 +385,7 @@ class StreamAngelOneMarket extends Command
                                         'ready' => $ready,
                                         'last_error' => null,
                                         'history_retry_at' => null,
+                                        'history_gap_pending' => false,
                                         'pending_entry' => Cache::get('angelone.pending_entry'),
                                     ]);
                                 } catch (Throwable $exception) {
@@ -334,9 +407,9 @@ class StreamAngelOneMarket extends Command
                                 }
                             }
 
-                            if ($isFutureTick) {
-                                $lastFuturePrice = $tick['price'];
-                                $lastFutureTickTime = $tickTime;
+                            if ($isSpotTick) {
+                                $lastNiftySpotPrice = $tick['price'];
+                                $lastNiftySpotTickTime = $tickTime;
                                 $desiredAtmStrike = $scanner->atmStrike($tick['price']);
 
                                 if ($desiredAtmStrike === $activeAtmStrike) {
@@ -348,11 +421,9 @@ class StreamAngelOneMarket extends Command
                                     $lastAtmLookupAt = time();
 
                                     try {
-                                        $newAtmOptions = $scanner->atmOptions($instruments, $tick['price'], $tickTime);
-                                        $newOptionTokens = [
-                                            (string) $newAtmOptions['ce']['token'],
-                                            (string) $newAtmOptions['pe']['token'],
-                                        ];
+                                        $newAtmOptions = $scanner->weeklyAtmOptions($instruments, $tick['price'], $tickTime);
+                                        $optionStrategy->setAtmOptions($newAtmOptions, $tickTime);
+                                        $newOptionTokens = $optionStrategy->subscriptionTokens();
 
                                         if ($subscribedOptionTokens !== $newOptionTokens) {
                                             if ($subscribedOptionTokens !== []) {
@@ -370,6 +441,7 @@ class StreamAngelOneMarket extends Command
                                         $lastStatusUpdate = time();
                                         $this->updateStatus([
                                             'atm_strike' => $newAtmOptions['strike'],
+                                            'atm_reference_price' => $tick['price'],
                                             'atm_expiry' => $newAtmOptions['expiry']->format('Y-m-d'),
                                             'atm_ce_symbol' => $newAtmOptions['ce']['symbol'],
                                             'atm_ce_price' => null,
@@ -390,13 +462,49 @@ class StreamAngelOneMarket extends Command
                                         ]);
                                     }
                                 }
+                            }
 
+                            if ($isFutureTick) {
+                                $lastFuturePrice = $tick['price'];
+                                $lastFutureTickTime = $tickTime;
                                 $closedCandle = $aggregator->addTick($tickTime, $tick['price']);
+                            } elseif ($isSpotTick) {
+                                $closedCandle = null;
                             } else {
                                 $optionPrices[$tick['token']] = [
                                     'price' => $tick['price'],
                                     'time' => $tickTime->toIso8601String(),
                                 ];
+
+                                try {
+                                    $optionResult = $optionStrategy->processTick(
+                                        $tick['token'],
+                                        $tick['price'],
+                                        $tickTime,
+                                        $lastNiftySpotPrice,
+                                    );
+
+                                    if ($optionResult['status'] === 'entry') {
+                                        Log::info('ATM option Supertrend paper-trading entry opened.', [
+                                            'option_type' => $optionResult['option_type'],
+                                            'option_symbol' => $optionResult['option_symbol'],
+                                            'entry_price' => $optionResult['entry_price'],
+                                        ]);
+                                    } elseif ($optionResult['status'] === 'exit') {
+                                        Log::info('ATM option Supertrend paper-trading position closed.', [
+                                            'option_type' => $optionResult['option_type'],
+                                            'option_symbol' => $optionResult['option_symbol'],
+                                            'exit_price' => $optionResult['exit_price'],
+                                        ]);
+                                    }
+                                } catch (Throwable $exception) {
+                                    Log::error('ATM option Supertrend processing failed.', [
+                                        'token' => $tick['token'],
+                                        'error' => $exception->getMessage(),
+                                    ]);
+                                    $this->updateStatus(['last_error' => $exception->getMessage()]);
+                                }
+
                                 $closedCandle = null;
                             }
 
@@ -404,16 +512,30 @@ class StreamAngelOneMarket extends Command
                             $minimumCandles = (int) config('angelone.atr_period') + 2;
                             if (time() - $lastStatusUpdate >= 5) {
                                 $marketStatus = [
-                                    'state' => $candleCount >= $minimumCandles ? 'connected' : 'warming_up',
+                                    'state' => ! $candleGapPending && $candleCount >= $minimumCandles
+                                        ? 'connected'
+                                        : 'warming_up',
                                     'heartbeat_at' => now()->toIso8601String(),
                                     'candle_count' => $candleCount,
-                                    'ready' => $candleCount >= $minimumCandles,
+                                    'ready' => ! $candleGapPending && $candleCount >= $minimumCandles,
+                                    'history_gap_pending' => $candleGapPending,
                                     'pending_entry' => Cache::get('angelone.pending_entry'),
                                 ];
+
+                                if ($candleGapPending) {
+                                    $marketStatus['last_error'] = $historyError;
+                                    $marketStatus['history_retry_at'] = $historyRetryAt?->toIso8601String();
+                                }
 
                                 if ($lastFuturePrice !== null && $lastFutureTickTime !== null) {
                                     $marketStatus['live_price'] = $lastFuturePrice;
                                     $marketStatus['last_tick_at'] = $lastFutureTickTime->toIso8601String();
+                                }
+
+                                if ($lastNiftySpotPrice !== null && $lastNiftySpotTickTime !== null) {
+                                    $marketStatus['live_spot_price'] = $lastNiftySpotPrice;
+                                    $marketStatus['last_spot_tick_at'] = $lastNiftySpotTickTime->toIso8601String();
+                                    $marketStatus['atm_reference_price'] = $lastNiftySpotPrice;
                                 }
 
                                 if ($atmOptions !== null) {
@@ -430,15 +552,20 @@ class StreamAngelOneMarket extends Command
                             }
 
                             if ($closedCandle === null) {
-                                if ($isFutureTick) {
+                                if ($isFutureTick && ! $candleGapPending) {
                                     $this->processFuturePriceTick($scanner, $tick['price'], $tickTime, $future, $instruments);
                                 }
 
                                 return;
                             }
 
+                            if ($candleGapPending) {
+                                return;
+                            }
+
                             $historyWasBackfilled = false;
                             $historyError = null;
+                            $replayedResult = null;
 
                             if ($candles !== []) {
                                 $lastCandleEnd = CarbonImmutable::parse(
@@ -460,37 +587,79 @@ class StreamAngelOneMarket extends Command
                                         'next_candle_time' => $closedCandle[0],
                                     ]);
 
-                                    try {
-                                        $candles = $scanner->closedMarketCandles((string) $future['token'], $tickTime);
+                                    $historyBackfillStartedAt = $lastCandleEnd;
+                                    $historyBackfillPending = true;
+                                    $candleGapPending = true;
+                                    Cache::forget('angelone.pending_entry');
+                                    Cache::put(
+                                        $gapCacheKey,
+                                        $historyBackfillStartedAt->toIso8601String(),
+                                        now()->addHours(12),
+                                    );
 
-                                        if ($candles === []) {
+                                    try {
+                                        $historicalCandles = $scanner->closedMarketCandles((string) $future['token'], $tickTime);
+
+                                        if ($historicalCandles === []) {
                                             throw new RuntimeException('Angel One returned no closed market candles to backfill.');
                                         }
 
+                                        $candles = $scanner->mergeClosedCandles($candles, $historicalCandles);
                                         $lastBackfilledCandleTime = CarbonImmutable::parse(
                                             (string) $candles[array_key_last($candles)][0],
                                             config('angelone.timezone'),
                                         );
 
                                         if ($lastBackfilledCandleTime->lessThan($closedCandleTime)) {
-                                            $candles[] = $closedCandle;
+                                            if ($lastBackfilledCandleTime->addMinutes(FiveMinuteCandleAggregator::INTERVAL_MINUTES)
+                                                ->lessThan($closedCandleTime)) {
+                                                throw new RuntimeException('Backfilled NIFTY candles still contain a gap before the live candle.');
+                                            }
+
+                                            $candles = $scanner->mergeClosedCandles($candles, [$closedCandle]);
                                         }
 
                                         $candles = array_slice($candles, -500);
                                         $historyWasBackfilled = true;
-                                        Log::info('Angel One market candle backfill completed.', [
+                                        $historyBackfillPending = false;
+                                        $candleGapPending = false;
+                                        $historyRetryAt = null;
+                                        Cache::forget($gapCacheKey);
+                                        $replayedResult = $scanner->processClosedCandlesSince(
+                                            $candles,
+                                            $future,
+                                            $tickTime,
+                                            $historyBackfillStartedAt,
+                                        );
+                                        Log::info('Angel One market candle gap was backfilled and replayed.', [
                                             'candle_count' => count($candles),
                                             'latest_candle_time' => $candles[array_key_last($candles)][0],
                                         ]);
                                     } catch (Throwable $exception) {
                                         $historyError = $exception->getMessage();
-                                        $candles = [];
-                                        Cache::forget('angelone.latest_snapshot');
-                                        Cache::forget('angelone.last_scan_at');
-                                        Log::error('Angel One market candle backfill failed; starting a fresh live warm-up.', [
+                                        $retryAt = $angelOne->rateLimitRetryAt();
+                                        $historyRetryAt = $retryAt !== null
+                                            ? CarbonImmutable::parse($retryAt, config('angelone.timezone'))
+                                            : $tickTime->addMinutes(15);
+                                        $historyBackfillPending = true;
+                                        $candleGapPending = true;
+                                        Cache::forget('angelone.pending_entry');
+                                        Log::error('Angel One market candle backfill failed; preserving cached candles and pausing signals until recovery.', [
                                             'error' => $historyError,
+                                            'retry_at' => $historyRetryAt->toIso8601String(),
                                         ]);
-                                        $this->warn('Candle history backfill failed; warming up from live candles: '.$historyError);
+                                        $this->warn('Candle history backfill failed; pausing signals until the missing candles are restored: '.$historyError);
+                                        $this->updateStatus([
+                                            'state' => 'warming_up',
+                                            'ready' => false,
+                                            'candle_count' => count($candles),
+                                            'last_error' => $historyError,
+                                            'history_retry_at' => $historyRetryAt->toIso8601String(),
+                                            'history_gap_pending' => true,
+                                            'pending_entry' => null,
+                                        ]);
+
+                                        return;
                                     }
                                 }
                             }
@@ -503,7 +672,7 @@ class StreamAngelOneMarket extends Command
                             Cache::put($cacheKey, $candles, now()->addHours(12));
 
                             try {
-                                $result = $scanner->processClosedCandles(
+                                $result = $replayedResult ?? $scanner->processClosedCandles(
                                     $candles,
                                     $future,
                                     $tickTime,
@@ -528,12 +697,14 @@ class StreamAngelOneMarket extends Command
                                 'candle_count' => count($candles),
                                 'ready' => $ready,
                                 'last_error' => $historyError,
+                                'history_retry_at' => $historyRetryAt?->toIso8601String(),
+                                'history_gap_pending' => $candleGapPending,
+                                'pending_entry' => Cache::get('angelone.pending_entry'),
                             ]);
 
-                            if ($result['status'] === 'pending_entry') {
-                                Log::info('Angel One Supertrend flip is waiting for its futures entry threshold.', [
+                            if (in_array($result['status'], ['pending_entry', 'pending_reversal'], true)) {
+                                Log::info('Angel One Supertrend flip is ready for entry or reversal on the next futures tick.', [
                                     'direction' => $result['direction'],
-                                    'entry_trigger_price' => $result['entry_trigger_price'],
                                 ]);
                                 $this->updateStatus([
                                     'pending_entry' => Cache::get('angelone.pending_entry'),
@@ -545,7 +716,8 @@ class StreamAngelOneMarket extends Command
 
                     $client->connect();
                     $client->text($this->subscriptionMessage(1, [(string) $future['token']]));
-                    $this->info('WebSocket connected and NIFTY futures subscription sent.');
+                    $client->text($this->subscriptionMessage(1, [(string) $spot['token']], 1));
+                    $this->info('WebSocket connected and NIFTY futures/spot subscriptions sent.');
                     $this->updateStatus([
                         'state' => count($candles) >= (int) config('angelone.atr_period') + 2 ? 'connected' : 'warming_up',
                         'heartbeat_at' => now()->toIso8601String(),
@@ -628,29 +800,31 @@ class StreamAngelOneMarket extends Command
         try {
             $result = $scanner->processFutureTick($futuresPrice, $tickTime, $future, $instruments);
 
-            if ($result['status'] === 'signal') {
-                Log::info('Angel One paper-trading entry triggered.', [
-                    'direction' => $result['direction'],
-                    'option_symbol' => $result['option_symbol'],
-                    'option_price' => $result['option_price'],
-                    'futures_entry_price' => $result['entry_futures_price'],
-                    'futures_target_price' => $result['target_futures_price'],
-                ]);
+            if (in_array($result['status'], ['signal', 'reversed'], true)) {
+                Log::info($result['status'] === 'reversed'
+                    ? 'Angel One paper-trading position reversed on the opposite Supertrend flip.'
+                    : 'Angel One paper-trading entry triggered by a Supertrend flip.', [
+                        'direction' => $result['direction'],
+                        'option_symbol' => $result['option_symbol'],
+                        'option_price' => $result['option_price'],
+                        'futures_entry_price' => $result['entry_futures_price'],
+                        'closed_option_symbol' => $result['closed_option_symbol'],
+                    ]);
                 $this->updateStatus(['pending_entry' => null, 'last_error' => null]);
-            } elseif ($result['status'] === 'exit') {
-                Log::info('Angel One paper-trading profit target reached.', [
-                    'option_symbol' => $result['option_symbol'],
-                    'option_exit_price' => $result['option_exit_price'],
-                    'futures_exit_price' => $result['futures_exit_price'],
+            } elseif ($result['status'] === 'rolled') {
+                Log::info('Angel One monthly paper-trading position rolled into the next expiry.', [
+                    'expired_option_symbol' => $result['option_symbol'],
+                    'rolled_option_symbol' => $result['rolled_option_symbol'],
+                    'next_expiry' => $result['expiry'],
                 ]);
                 $this->updateStatus(['pending_entry' => null, 'last_error' => null]);
             } elseif ($result['status'] === 'rate_limited') {
                 $this->updateStatus([
-                    'last_error' => 'Angel One rate limit prevents paper entry/exit price retrieval until '.$result['retry_at'].'.',
+                    'last_error' => 'Angel One rate limit prevents paper entry, exit, or expiry-roll price retrieval until '.$result['retry_at'].'.',
                 ]);
             }
         } catch (Throwable $exception) {
-            Log::error('Angel One paper-trading price trigger failed.', [
+            Log::error('Angel One paper-trading flip processing failed.', [
                 'error' => $exception->getMessage(),
                 'futures_price' => $futuresPrice,
             ]);
@@ -661,7 +835,7 @@ class StreamAngelOneMarket extends Command
     /**
      * @param  list<string>  $tokens
      */
-    private function subscriptionMessage(int $action, array $tokens): string
+    private function subscriptionMessage(int $action, array $tokens, int $exchangeType = 2): string
     {
         return json_encode([
             'correlationID' => 'niftydesk',
@@ -669,7 +843,7 @@ class StreamAngelOneMarket extends Command
             'params' => [
                 'mode' => 1,
                 'tokenList' => [[
-                    'exchangeType' => 2,
+                    'exchangeType' => $exchangeType,
                     'tokens' => $tokens,
                 ]],
             ],

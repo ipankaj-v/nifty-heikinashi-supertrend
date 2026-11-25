@@ -17,7 +17,9 @@ class PaperTradingScanner
 
     private const ENTRY_PRICE_ATTEMPT_CACHE_KEY = 'angelone.paper_entry_price_attempt';
 
-    private const EXIT_PRICE_ATTEMPT_CACHE_KEY = 'angelone.paper_exit_price_attempt';
+    private const REVERSAL_PRICE_ATTEMPT_CACHE_KEY = 'angelone.paper_reversal_price_attempt';
+
+    private const ROLL_PRICE_ATTEMPT_CACHE_KEY = 'angelone.paper_roll_price_attempt';
 
     private const FLIP_EVENTS_CACHE_KEY = 'angelone.flip_events';
 
@@ -109,14 +111,7 @@ class PaperTradingScanner
             $now,
         );
 
-        if ($this->openTradeState() !== null) {
-            Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
-
-            return ['status' => 'position_open', 'snapshot' => $snapshot];
-        }
-
-        $offset = (float) config('angelone.reference_offset_percent') / 100;
-        $entryTriggerPrice = round($analysis['close'] * ($direction === 'bearish' ? 1 - $offset : 1 + $offset), 2);
+        $openTrade = $this->openTradeState();
         $pendingEntry = [
             'direction' => $direction,
             'option_type' => $optionType,
@@ -124,17 +119,15 @@ class PaperTradingScanner
             'futures_token' => (string) $future['token'],
             'futures_price' => $analysis['close'],
             'reference_price' => $analysis['reference_price'],
-            'entry_trigger_price' => $entryTriggerPrice,
             'signal_time' => $signalTime->toIso8601String(),
         ];
         Cache::forget(self::ENTRY_PRICE_ATTEMPT_CACHE_KEY);
         Cache::put(self::PENDING_ENTRY_CACHE_KEY, $pendingEntry, now()->addHours(12));
 
         return [
-            'status' => 'pending_entry',
+            'status' => $openTrade === null ? 'pending_entry' : 'pending_reversal',
             'direction' => $direction,
             'option_type' => $optionType,
-            'entry_trigger_price' => $entryTriggerPrice,
             'snapshot' => $snapshot,
         ];
     }
@@ -184,164 +177,276 @@ class PaperTradingScanner
         array $future,
         array $instruments,
     ): array {
-        $openTrade = $this->openTradeState();
+        $openTradeState = $this->openTradeState();
+        $openTrade = $openTradeState === null
+            ? null
+            : PaperTrade::query()->findOrFail($openTradeState['id']);
 
-        if ($openTrade !== null) {
-            $targetReached = $openTrade['direction'] === 'CE'
-                ? $futuresPrice <= (float) $openTrade['target_price']
-                : $futuresPrice >= (float) $openTrade['target_price'];
-
-            if (! $targetReached) {
-                return ['status' => 'position_open'];
-            }
-
-            if ($this->angelOne->isRateLimited()) {
-                return ['status' => 'rate_limited', 'retry_at' => $this->angelOne->rateLimitRetryAt()];
-            }
-
-            if (! Cache::add(self::EXIT_PRICE_ATTEMPT_CACHE_KEY, true, now()->addSeconds(15))) {
-                return ['status' => 'retry_wait'];
-            }
-
-            $trade = PaperTrade::query()->findOrFail($openTrade['id']);
-
-            if ($trade->status !== 'open') {
-                Cache::forget(self::EXIT_PRICE_ATTEMPT_CACHE_KEY);
-                Cache::put(self::OPEN_TRADE_CACHE_KEY, [], now()->addDay());
-
-                return ['status' => 'no_action'];
-            }
-
-            $optionExitPrice = $this->angelOne->ltp('NFO', $trade->symbol, $trade->token);
-
-            DB::transaction(function () use ($trade, $futuresPrice, $optionExitPrice, $tickTime): void {
-                $trade->update([
-                    'status' => 'closed',
-                    'exit_price' => $optionExitPrice,
-                    'exit_futures_price' => $futuresPrice,
-                    'realized_pnl' => round(((float) $trade->entry_price - $optionExitPrice) * $trade->quantity, 2),
-                    'exit_time' => $tickTime,
-                    'exit_reason' => 'NIFTY futures reached the 0.10% favorable target',
-                ]);
-            });
-
-            Cache::forget(self::EXIT_PRICE_ATTEMPT_CACHE_KEY);
+        if ($openTrade !== null && $openTrade->status !== 'open') {
             Cache::put(self::OPEN_TRADE_CACHE_KEY, [], now()->addDay());
-
-            return [
-                'status' => 'exit',
-                'trade_id' => $trade->id,
-                'option_symbol' => $trade->symbol,
-                'option_exit_price' => $optionExitPrice,
-                'futures_exit_price' => $futuresPrice,
-            ];
+            $openTrade = null;
         }
 
         $pendingEntry = Cache::get(self::PENDING_ENTRY_CACHE_KEY);
+        $pendingEntry = is_array($pendingEntry) ? $pendingEntry : null;
 
-        if (! is_array($pendingEntry)) {
+        if ($pendingEntry !== null) {
+            $signalTime = CarbonImmutable::parse($pendingEntry['signal_time'], config('angelone.timezone'));
+
+            if (! $signalTime->isSameDay($tickTime)) {
+                Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
+                Cache::forget(self::ENTRY_PRICE_ATTEMPT_CACHE_KEY);
+                $pendingEntry = null;
+            }
+        }
+
+        if ($openTrade !== null && $pendingEntry !== null) {
+            $pendingSignalTime = CarbonImmutable::parse($pendingEntry['signal_time'], config('angelone.timezone'));
+            $tradeSignalTime = CarbonImmutable::parse((string) $openTrade->signal_time, config('angelone.timezone'));
+
+            if (! $pendingSignalTime->greaterThan($tradeSignalTime)
+                || $pendingEntry['option_type'] === $openTrade->direction) {
+                Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
+                $pendingEntry = null;
+            } else {
+                return $this->enterFromFlip(
+                    $pendingEntry,
+                    $futuresPrice,
+                    $tickTime,
+                    $future,
+                    $instruments,
+                    $openTrade,
+                );
+            }
+        }
+
+        if ($openTrade !== null) {
+            if ($this->isMonthlyRolloverDue($openTrade, $tickTime)) {
+                return $this->rollMonthlyPosition($openTrade, $futuresPrice, $tickTime, $instruments);
+            }
+
+            return ['status' => 'position_open'];
+        }
+
+        if ($pendingEntry === null) {
             return ['status' => 'no_action'];
         }
 
-        $signalTime = CarbonImmutable::parse($pendingEntry['signal_time'], config('angelone.timezone'));
+        return $this->enterFromFlip($pendingEntry, $futuresPrice, $tickTime, $future, $instruments);
+    }
 
-        if (! $signalTime->isSameDay($tickTime)) {
-            Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
-            Cache::forget(self::ENTRY_PRICE_ATTEMPT_CACHE_KEY);
-
-            return ['status' => 'no_action'];
-        }
-
-        $entryReached = $pendingEntry['direction'] === 'bearish'
-            ? $futuresPrice <= (float) $pendingEntry['entry_trigger_price']
-            : $futuresPrice >= (float) $pendingEntry['entry_trigger_price'];
-
-        if (! $entryReached) {
-            return ['status' => 'pending_entry', 'pending_entry' => $pendingEntry];
-        }
-
+    /**
+     * @param  array<string, mixed>  $pendingEntry
+     * @param  array<string, mixed>  $future
+     * @param  list<array<string, mixed>>  $instruments
+     * @return array<string, mixed>
+     */
+    private function enterFromFlip(
+        array $pendingEntry,
+        float $futuresPrice,
+        CarbonImmutable $tickTime,
+        array $future,
+        array $instruments,
+        ?PaperTrade $previousTrade = null,
+    ): array {
         if ($this->angelOne->isRateLimited()) {
             return ['status' => 'rate_limited', 'retry_at' => $this->angelOne->rateLimitRetryAt()];
         }
 
-        if (! Cache::add(self::ENTRY_PRICE_ATTEMPT_CACHE_KEY, true, now()->addSeconds(15))) {
+        $attemptCacheKey = $previousTrade === null
+            ? self::ENTRY_PRICE_ATTEMPT_CACHE_KEY
+            : self::REVERSAL_PRICE_ATTEMPT_CACHE_KEY;
+
+        if (! Cache::add($attemptCacheKey, true, now()->addSeconds(15))) {
             return ['status' => 'retry_wait'];
         }
 
-        $options = $this->atmOptions($instruments, $futuresPrice, $tickTime);
+        $signalTime = CarbonImmutable::parse($pendingEntry['signal_time'], config('angelone.timezone'));
+        $existingAlert = PaperAlert::query()
+            ->where('signal_time', $signalTime)
+            ->where('direction', $pendingEntry['direction'])
+            ->first();
+
+        if ($existingAlert !== null) {
+            Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
+
+            return ['status' => 'duplicate_signal'];
+        }
+
+        $options = $this->atmOptions($instruments, $futuresPrice, $tickTime, true);
         $option = $options[$pendingEntry['option_type'] === 'CE' ? 'ce' : 'pe'];
-        $optionPrice = $this->angelOne->ltp('NFO', (string) $option['symbol'], (string) $option['token']);
-        $offset = (float) config('angelone.reference_offset_percent') / 100;
-        $targetPrice = round($futuresPrice * ($pendingEntry['direction'] === 'bearish' ? 1 - $offset : 1 + $offset), 2);
+        $exitPrice = $previousTrade === null
+            ? null
+            : $this->angelOne->ltp('NFO', $previousTrade->symbol, $previousTrade->token);
+        $entryPrice = $this->angelOne->ltp('NFO', (string) $option['symbol'], (string) $option['token']);
+        $exitReason = $pendingEntry['direction'] === 'bullish'
+            ? 'NIFTY futures Supertrend flipped red to green; reversed into short PE'
+            : 'NIFTY futures Supertrend flipped green to red; reversed into short CE';
 
-        $alert = DB::transaction(function () use ($pendingEntry, $signalTime, $future, $option, $options, $optionPrice, $futuresPrice, $targetPrice, $tickTime): PaperAlert {
-            $existingAlert = PaperAlert::query()
-                ->where('signal_time', $signalTime)
-                ->where('direction', $pendingEntry['direction'])
-                ->first();
-
-            if ($existingAlert !== null) {
-                return $existingAlert;
+        $result = DB::transaction(function () use (
+            $previousTrade,
+            $pendingEntry,
+            $signalTime,
+            $future,
+            $option,
+            $options,
+            $entryPrice,
+            $exitPrice,
+            $exitReason,
+            $futuresPrice,
+            $tickTime,
+        ): array {
+            if ($previousTrade !== null && $exitPrice !== null) {
+                $previousTrade->update([
+                    'status' => 'closed',
+                    'exit_price' => $exitPrice,
+                    'exit_futures_price' => $futuresPrice,
+                    'realized_pnl' => round(((float) $previousTrade->entry_price - $exitPrice) * $previousTrade->quantity, 2),
+                    'exit_time' => $tickTime,
+                    'exit_reason' => $exitReason,
+                ]);
             }
 
             $trade = PaperTrade::query()->create([
+                'strategy' => PaperTrade::STRATEGY_FUTURES_5M,
                 'direction' => $pendingEntry['option_type'],
                 'symbol' => (string) $option['symbol'],
                 'token' => (string) $option['token'],
                 'expiry' => $options['expiry']->format('Y-m-d'),
                 'strike' => $options['strike'],
-                'quantity' => max(1, (int) config('angelone.paper_lots')) * (int) $option['lotsize'],
-                'entry_price' => $optionPrice,
+                'quantity' => max(1, (int) config('angelone.paper_lots')) * max(1, (int) ($option['lotsize'] ?? 1)),
+                'entry_price' => $entryPrice,
                 'entry_futures_price' => $futuresPrice,
-                'futures_target_price' => $targetPrice,
+                'futures_target_price' => null,
                 'signal_time' => $signalTime,
                 'entry_time' => $tickTime,
                 'status' => 'open',
             ]);
 
-            return PaperAlert::query()->create([
+            $alert = PaperAlert::query()->create([
                 'direction' => $pendingEntry['direction'],
                 'futures_symbol' => (string) $future['symbol'],
                 'futures_token' => (string) $future['token'],
                 'futures_price' => (float) $pendingEntry['futures_price'],
                 'reference_price' => (float) $pendingEntry['reference_price'],
                 'entry_futures_price' => $futuresPrice,
-                'entry_trigger_price' => (float) $pendingEntry['entry_trigger_price'],
+                'entry_trigger_price' => null,
                 'option_type' => $pendingEntry['option_type'],
                 'option_symbol' => (string) $option['symbol'],
                 'option_token' => (string) $option['token'],
                 'expiry' => $options['expiry']->format('Y-m-d'),
                 'strike' => $options['strike'],
-                'option_price' => $optionPrice,
+                'option_price' => $entryPrice,
                 'signal_time' => $signalTime,
                 'entry_time' => $tickTime,
                 'paper_trade_id' => $trade->id,
             ]);
+
+            return ['trade' => $trade, 'alert' => $alert];
         });
 
         Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
         Cache::forget(self::ENTRY_PRICE_ATTEMPT_CACHE_KEY);
-        Cache::forget(self::OPEN_TRADE_CACHE_KEY);
-        $this->openTradeState();
-
-        if (! $alert->wasRecentlyCreated) {
-            return ['status' => 'duplicate_signal'];
-        }
+        Cache::forget(self::REVERSAL_PRICE_ATTEMPT_CACHE_KEY);
+        Cache::forget(self::ROLL_PRICE_ATTEMPT_CACHE_KEY);
+        Cache::put(self::OPEN_TRADE_CACHE_KEY, [
+            'id' => $result['trade']->id,
+            'direction' => $result['trade']->direction,
+            'target_price' => null,
+        ], now()->addDay());
 
         return [
-            'status' => 'signal',
+            'status' => $previousTrade === null ? 'signal' : 'reversed',
             'direction' => $pendingEntry['direction'],
             'option_type' => $pendingEntry['option_type'],
-            'option_symbol' => $option['symbol'],
-            'option_price' => $optionPrice,
+            'option_symbol' => $result['trade']->symbol,
+            'closed_option_symbol' => $previousTrade?->symbol,
+            'option_price' => $entryPrice,
             'entry_futures_price' => $futuresPrice,
-            'target_futures_price' => $targetPrice,
-            'alert_id' => $alert->id,
+            'alert_id' => $result['alert']->id,
+        ];
+    }
+
+    private function isMonthlyRolloverDue(PaperTrade $trade, CarbonImmutable $tickTime): bool
+    {
+        $expiryDate = CarbonImmutable::parse($trade->expiry, config('angelone.timezone'))->startOfDay();
+
+        return $expiryDate->lessThan($tickTime->startOfDay())
+            || ($expiryDate->isSameDay($tickTime) && $tickTime->format('H:i') >= '15:25');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $instruments
+     * @return array<string, mixed>
+     */
+    private function rollMonthlyPosition(
+        PaperTrade $trade,
+        float $futuresPrice,
+        CarbonImmutable $tickTime,
+        array $instruments,
+    ): array {
+        if ($this->angelOne->isRateLimited()) {
+            return ['status' => 'rate_limited', 'retry_at' => $this->angelOne->rateLimitRetryAt()];
+        }
+
+        if (! Cache::add(self::ROLL_PRICE_ATTEMPT_CACHE_KEY, true, now()->addSeconds(15))) {
+            return ['status' => 'retry_wait'];
+        }
+
+        $options = $this->atmOptions($instruments, $futuresPrice, $tickTime, true);
+
+        if ($options['expiry']->lessThanOrEqualTo(CarbonImmutable::parse($trade->expiry, config('angelone.timezone')))) {
+            throw new RuntimeException('The next monthly NIFTY option expiry is not available for rollover.');
+        }
+
+        $nextOption = $options[$trade->direction === 'CE' ? 'ce' : 'pe'];
+        $exitPrice = $this->angelOne->ltp('NFO', $trade->symbol, $trade->token);
+        $entryPrice = $this->angelOne->ltp('NFO', (string) $nextOption['symbol'], (string) $nextOption['token']);
+        $nextTrade = DB::transaction(function () use ($trade, $futuresPrice, $tickTime, $exitPrice, $entryPrice, $nextOption, $options): PaperTrade {
+            $trade->update([
+                'status' => 'closed',
+                'exit_price' => $exitPrice,
+                'exit_futures_price' => $futuresPrice,
+                'realized_pnl' => round(((float) $trade->entry_price - $exitPrice) * $trade->quantity, 2),
+                'exit_time' => $tickTime,
+                'exit_reason' => 'Rolled into the next monthly expiry before expiry close',
+            ]);
+
+            return PaperTrade::query()->create([
+                'strategy' => PaperTrade::STRATEGY_FUTURES_5M,
+                'direction' => $trade->direction,
+                'symbol' => (string) $nextOption['symbol'],
+                'token' => (string) $nextOption['token'],
+                'expiry' => $options['expiry']->format('Y-m-d'),
+                'strike' => $options['strike'],
+                'quantity' => max(1, (int) config('angelone.paper_lots')) * max(1, (int) ($nextOption['lotsize'] ?? 1)),
+                'entry_price' => $entryPrice,
+                'entry_futures_price' => $futuresPrice,
+                'futures_target_price' => null,
+                'signal_time' => $tickTime,
+                'entry_time' => $tickTime,
+                'status' => 'open',
+            ]);
+        });
+
+        Cache::forget(self::ROLL_PRICE_ATTEMPT_CACHE_KEY);
+        Cache::put(self::OPEN_TRADE_CACHE_KEY, [
+            'id' => $nextTrade->id,
+            'direction' => $nextTrade->direction,
+            'target_price' => null,
+        ], now()->addDay());
+
+        return [
+            'status' => 'rolled',
+            'trade_id' => $nextTrade->id,
+            'option_symbol' => $trade->symbol,
+            'rolled_option_symbol' => $nextTrade->symbol,
+            'expiry' => $nextTrade->expiry,
         ];
     }
 
     /**
-     * @return array{future: array<string, mixed>, instruments: list<array<string, mixed>>}
+     * @return array{future: array<string, mixed>, spot: array<string, mixed>, instruments: list<array<string, mixed>>}
      */
     public function streamContract(CarbonImmutable $now): array
     {
@@ -349,6 +454,7 @@ class PaperTradingScanner
 
         return [
             'future' => $this->nearestInstrument($instruments, 'FUTIDX', $now),
+            'spot' => $this->niftySpotInstrument($instruments),
             'instruments' => $instruments,
         ];
     }
@@ -418,10 +524,14 @@ class PaperTradingScanner
      * @param  list<array<string, mixed>>  $instruments
      * @return array{strike: int, expiry: CarbonImmutable, ce: array<string, mixed>, pe: array<string, mixed>}
      */
-    public function atmOptions(array $instruments, float $futuresPrice, CarbonImmutable $now): array
-    {
-        $expiry = $this->nearestMonthlyExpiry($instruments, $now);
-        $strike = $this->atmStrike($futuresPrice);
+    public function atmOptions(
+        array $instruments,
+        float $niftySpotPrice,
+        CarbonImmutable $now,
+        bool $useNextMonthlyInFinalSessions = false,
+    ): array {
+        $expiry = $this->nearestMonthlyExpiry($instruments, $now, $useNextMonthlyInFinalSessions);
+        $strike = $this->atmStrike($niftySpotPrice);
 
         return [
             'strike' => $strike,
@@ -431,9 +541,44 @@ class PaperTradingScanner
         ];
     }
 
-    public function atmStrike(float $futuresPrice): int
+    /**
+     * @param  list<array<string, mixed>>  $instruments
+     * @return array{strike: int, expiry: CarbonImmutable, ce: array<string, mixed>, pe: array<string, mixed>}
+     */
+    public function weeklyAtmOptions(array $instruments, float $niftySpotPrice, CarbonImmutable $now): array
     {
-        return (int) (round($futuresPrice / 50) * 50);
+        $expiry = $this->nearestWeeklyExpiry($instruments, $now);
+        $strike = $this->atmStrike($niftySpotPrice);
+
+        return [
+            'strike' => $strike,
+            'expiry' => $expiry,
+            'ce' => $this->findOption($instruments, $expiry, $strike, 'CE'),
+            'pe' => $this->findOption($instruments, $expiry, $strike, 'PE'),
+        ];
+    }
+
+    public function atmStrike(float $niftyPrice): int
+    {
+        return (int) (round($niftyPrice / 50) * 50);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $instruments
+     * @return array<string, mixed>
+     */
+    private function niftySpotInstrument(array $instruments): array
+    {
+        foreach ($instruments as $instrument) {
+            if (($instrument['name'] ?? null) === 'NIFTY'
+                && ($instrument['exch_seg'] ?? null) === 'NSE'
+                && ($instrument['instrumenttype'] ?? null) === 'AMXIDX'
+                && isset($instrument['token'], $instrument['symbol'])) {
+                return $instrument;
+            }
+        }
+
+        throw new RuntimeException('No NIFTY spot index instrument was found.');
     }
 
     /**
@@ -461,8 +606,11 @@ class PaperTradingScanner
     /**
      * @param  list<array<string, mixed>>  $instruments
      */
-    private function nearestMonthlyExpiry(array $instruments, CarbonImmutable $now): CarbonImmutable
-    {
+    private function nearestMonthlyExpiry(
+        array $instruments,
+        CarbonImmutable $now,
+        bool $useNextMonthlyInFinalSessions = false,
+    ): CarbonImmutable {
         $expiriesByMonth = [];
 
         foreach ($instruments as $instrument) {
@@ -490,8 +638,91 @@ class PaperTradingScanner
         }
 
         ksort($expiriesByMonth);
+        $monthlyExpiries = array_values($expiriesByMonth);
+        $expiry = $monthlyExpiries[0];
 
-        return array_values($expiriesByMonth)[0];
+        if ($useNextMonthlyInFinalSessions && $this->isWithinFinalMonthlySessions($now, $expiry)) {
+            foreach ($monthlyExpiries as $monthlyExpiry) {
+                if ($monthlyExpiry->greaterThan($expiry)) {
+                    return $monthlyExpiry;
+                }
+            }
+
+            throw new RuntimeException('The next monthly NIFTY option expiry is not available for entry.');
+        }
+
+        return $expiry;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $instruments
+     */
+    private function nearestWeeklyExpiry(array $instruments, CarbonImmutable $now): CarbonImmutable
+    {
+        $eligibleExpiries = [];
+
+        foreach ($instruments as $instrument) {
+            if (($instrument['name'] ?? null) !== 'NIFTY'
+                || ($instrument['exch_seg'] ?? null) !== 'NFO'
+                || ($instrument['instrumenttype'] ?? null) !== 'OPTIDX') {
+                continue;
+            }
+
+            $expiry = $this->expiryDate((string) ($instrument['expiry'] ?? ''));
+
+            if ($expiry !== null && $expiry->greaterThanOrEqualTo($now->startOfDay())) {
+                $eligibleExpiries[$expiry->format('Y-m-d')] = $expiry;
+            }
+        }
+
+        if ($eligibleExpiries === []) {
+            throw new RuntimeException('No upcoming NIFTY weekly option expiry was found.');
+        }
+
+        usort($eligibleExpiries, fn (CarbonImmutable $left, CarbonImmutable $right): int => $left->getTimestamp() <=> $right->getTimestamp());
+
+        return $eligibleExpiries[0];
+    }
+
+    private function isWithinFinalMonthlySessions(CarbonImmutable $today, CarbonImmutable $expiry): bool
+    {
+        if ($today->isSameDay($expiry)) {
+            return true;
+        }
+
+        if ($today->greaterThan($expiry)) {
+            return false;
+        }
+
+        $sessionCount = 0;
+        $date = $today->startOfDay();
+
+        while ($date->lessThan($expiry)) {
+            if ($this->isNseTradingSession($date)) {
+                $sessionCount++;
+            }
+
+            $date = $date->addDay();
+        }
+
+        return $sessionCount <= 5;
+    }
+
+    private function isNseTradingSession(CarbonImmutable $date): bool
+    {
+        if ($date->isWeekend()) {
+            return false;
+        }
+
+        $holidays = config('nse.trading_holidays.'.$date->format('Y'));
+
+        if (! is_array($holidays)) {
+            throw new RuntimeException(
+                'NSE trading holiday calendar is missing for '.$date->format('Y').'; update config/nse.php.',
+            );
+        }
+
+        return ! in_array($date->format('Y-m-d'), $holidays, true);
     }
 
     /**
@@ -518,7 +749,7 @@ class PaperTradingScanner
     }
 
     /**
-     * @return array{id: int, direction: string, target_price: float}|null
+     * @return array{id: int, direction: string, target_price: float|null}|null
      */
     private function openTradeState(): ?array
     {
@@ -528,7 +759,11 @@ class PaperTradingScanner
             return $cachedTrade === [] ? null : $cachedTrade;
         }
 
-        $trade = PaperTrade::query()->where('status', 'open')->latest('signal_time')->first();
+        $trade = PaperTrade::query()
+            ->where('strategy', PaperTrade::STRATEGY_FUTURES_5M)
+            ->where('status', 'open')
+            ->latest('signal_time')
+            ->first();
 
         if ($trade === null) {
             Cache::put(self::OPEN_TRADE_CACHE_KEY, [], now()->addDay());
@@ -536,30 +771,12 @@ class PaperTradingScanner
             return null;
         }
 
-        $targetPrice = $trade->futures_target_price;
-
-        if ($targetPrice === null) {
-            $alert = PaperAlert::query()->where('paper_trade_id', $trade->id)->first();
-            $entryFuturesPrice = (float) ($alert?->entry_futures_price ?? $alert?->futures_price ?? 0);
-
-            if ($entryFuturesPrice > 0) {
-                $offset = (float) config('angelone.reference_offset_percent') / 100;
-                $targetPrice = round($entryFuturesPrice * ($trade->direction === 'CE' ? 1 - $offset : 1 + $offset), 2);
-                $trade->update([
-                    'entry_futures_price' => $entryFuturesPrice,
-                    'futures_target_price' => $targetPrice,
-                ]);
-            }
-        }
-
-        if ($targetPrice === null) {
-            throw new RuntimeException("Open paper trade {$trade->id} has no NIFTY futures exit target.");
-        }
-
         $tradeState = [
             'id' => $trade->id,
             'direction' => $trade->direction,
-            'target_price' => (float) $targetPrice,
+            'target_price' => $trade->futures_target_price === null
+                ? null
+                : (float) $trade->futures_target_price,
         ];
         Cache::put(self::OPEN_TRADE_CACHE_KEY, $tradeState, now()->addDay());
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PaperTrade;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
@@ -33,14 +34,32 @@ class PaperTradingDashboardTest extends TestCase
             ->assertSee('Connect Angel One SmartAPI')
             ->assertSee('php artisan angelone:stream')
             ->assertSee('5-minute Heikin Ashi')
+            ->assertSee('id="heikin-tab"', false)
+            ->assertSee('id="options-tab"', false)
+            ->assertSee('id="heikin-dashboard"', false)
+            ->assertSee('id="options-dashboard"', false)
+            ->assertSee('id="heikin-dashboard" role="tabpanel" aria-labelledby="heikin-tab"', false)
+            ->assertSee('id="options-dashboard" role="tabpanel" aria-labelledby="options-tab" hidden', false)
             ->assertSee('Live feed · 5-minute candles')
-            ->assertSee('sell monthly CE')
-            ->assertSee('further 0.10% in the favorable direction')
+            ->assertSee('1-minute ATM CE/PE Supertrend')
+            ->assertSee('5-minute paper-trade history')
+            ->assertSee('1-minute paper-trade history')
+            ->assertSee('NIFTY spot LTP · ATM reference')
+            ->assertSee('65 qty per lot')
+            ->assertSee('Current ATM options · weekly expiry')
+            ->assertSee('Prior-session candles are reused')
+            ->assertSee('The 9:15 candle is confirmed at 9:16')
+            ->assertSee('NIFTY spot entry')
+            ->assertSee('Green to red: sell CE')
+            ->assertSee('reverse on the next opposite flip')
+            ->assertSee('At 3:25 pm on expiry day')
+            ->assertSee('rolls to next month’s ATM contract')
             ->assertSee('Enable flip sound')
             ->assertSee('Supertrend value')
             ->assertSee('Last closed Heikin Ashi candle · opened')
-            ->assertSee('Futures candle close + 0.10%')
+            ->assertSee('Last closed futures candle')
             ->assertSee('historical backfill retry at')
+            ->assertSee('candle-history gap')
             ->assertSee('ATM CE')
             ->assertSee('ATM PE');
     }
@@ -72,6 +91,70 @@ class PaperTradingDashboardTest extends TestCase
             ->assertOk()
             ->assertJsonPath('flip_events.0.id', 'flip-123')
             ->assertJsonPath('flip_events.0.direction', 'bullish');
+    }
+
+    public function test_dashboard_data_exposes_the_separate_option_strategy_and_open_positions(): void
+    {
+        config(['cache.default' => 'array']);
+        Cache::flush();
+        Cache::put('angelone.atm_options_1m.status', [
+            'timeframe' => '1-minute',
+            'atm_strike' => 25500,
+            'ce' => ['direction' => 'red'],
+            'pe' => ['direction' => 'green'],
+        ]);
+        $trade = PaperTrade::query()->create([
+            'strategy' => PaperTrade::STRATEGY_ATM_OPTIONS_1M,
+            'direction' => 'CE',
+            'symbol' => 'NIFTY26NOV2625500CE',
+            'token' => '12345',
+            'expiry' => '2026-11-26',
+            'strike' => 25500,
+            'quantity' => 50,
+            'entry_price' => 100,
+            'signal_time' => '2026-11-17 09:18:00',
+            'entry_time' => '2026-11-17 09:19:00',
+            'status' => 'open',
+        ]);
+        PaperTrade::query()->create([
+            'strategy' => PaperTrade::STRATEGY_FUTURES_5M,
+            'direction' => 'CE',
+            'symbol' => 'NIFTY26NOV2625500CE',
+            'token' => '12346',
+            'expiry' => '2026-11-26',
+            'strike' => 25500,
+            'quantity' => 50,
+            'entry_price' => 100,
+            'signal_time' => '2026-11-17 09:20:00',
+            'status' => 'closed',
+            'exit_price' => 110,
+            'realized_pnl' => 500,
+            'exit_time' => '2026-11-17 09:25:00',
+        ]);
+        PaperTrade::query()->create([
+            'strategy' => PaperTrade::STRATEGY_ATM_OPTIONS_1M,
+            'direction' => 'PE',
+            'symbol' => 'NIFTY26NOV2625500PE',
+            'token' => '12347',
+            'expiry' => '2026-11-26',
+            'strike' => 25500,
+            'quantity' => 50,
+            'entry_price' => 100,
+            'signal_time' => '2026-11-17 09:21:00',
+            'status' => 'closed',
+            'exit_price' => 102,
+            'realized_pnl' => -100,
+            'exit_time' => '2026-11-17 09:26:00',
+        ]);
+
+        $this->getJson('/dashboard/data')
+            ->assertOk()
+            ->assertJsonPath('option_strategy.timeframe', '1-minute')
+            ->assertJsonPath('option_strategy.ce.direction', 'red')
+            ->assertJsonPath('open_trades.0.id', $trade->id)
+            ->assertJsonPath('open_trades.0.strategy', PaperTrade::STRATEGY_ATM_OPTIONS_1M)
+            ->assertJsonPath('realized_pnl_by_strategy.futures_5m', 500)
+            ->assertJsonPath('realized_pnl_by_strategy.atm_options_1m', -100);
     }
 
     public function test_manual_rest_scan_endpoint_is_removed_for_websocket_streaming(): void

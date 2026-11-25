@@ -17,8 +17,8 @@ class ScanAngelOneMarket extends Command
 
         $this->info('Scan result: '.($result['status'] ?? 'unknown'));
 
-        if (($result['status'] ?? null) === 'pending_entry') {
-            $this->info("Waiting for NIFTY futures to reach {$result['entry_trigger_price']}; use php artisan angelone:stream for live monitoring.");
+        if (in_array($result['status'] ?? null, ['pending_entry', 'pending_reversal'], true)) {
+            $this->info('A closed Supertrend flip is ready; use php artisan angelone:stream to enter or reverse on the next NIFTY tick.');
         }
 
         return self::SUCCESS;
