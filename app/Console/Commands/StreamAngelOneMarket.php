@@ -477,6 +477,17 @@ class StreamAngelOneMarket extends Command
                                 ];
 
                                 try {
+                                    // Intraday squareoff: force-close any open trade at 15:20 IST.
+                                    $squareOffResult = $optionStrategy->squareOffIfDue($tickTime, $tick['price']);
+
+                                    if ($squareOffResult['status'] === 'exit') {
+                                        Log::info('ATM option strategy intraday squareoff closed the open position.', [
+                                            'option_type' => $squareOffResult['option_type'],
+                                            'option_symbol' => $squareOffResult['option_symbol'],
+                                            'exit_price' => $squareOffResult['exit_price'],
+                                        ]);
+                                    }
+
                                     $optionResult = $optionStrategy->processTick(
                                         $tick['token'],
                                         $tick['price'],
@@ -490,6 +501,8 @@ class StreamAngelOneMarket extends Command
                                             'option_symbol' => $optionResult['option_symbol'],
                                             'entry_price' => $optionResult['entry_price'],
                                         ]);
+                                    } elseif ($optionResult['status'] === 'entry_confirmed_waiting_next_tick') {
+                                        Log::info('ATM option Supertrend entry confirmed; waiting for next-candle open price.');
                                     } elseif ($optionResult['status'] === 'exit') {
                                         Log::info('ATM option Supertrend paper-trading position closed.', [
                                             'option_type' => $optionResult['option_type'],
@@ -553,6 +566,18 @@ class StreamAngelOneMarket extends Command
 
                             if ($closedCandle === null) {
                                 if ($isFutureTick && ! $candleGapPending) {
+                                    // Safety-net squareoff on futures ticks in case option ticks are absent near close.
+                                    if ($lastFuturePrice !== null) {
+                                        $futureSquareOff = $optionStrategy->squareOffIfDue($tickTime, $lastFuturePrice);
+
+                                        if ($futureSquareOff['status'] === 'exit') {
+                                            Log::info('ATM option strategy squareoff triggered via futures tick.', [
+                                                'option_symbol' => $futureSquareOff['option_symbol'] ?? null,
+                                                'exit_price' => $futureSquareOff['exit_price'] ?? null,
+                                            ]);
+                                        }
+                                    }
+
                                     $this->processFuturePriceTick($scanner, $tick['price'], $tickTime, $future, $instruments);
                                 }
 

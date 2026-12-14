@@ -25,6 +25,34 @@
         .position-list{display:grid;gap:10px}.strategy-status{display:grid;gap:12px}.strategy-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.strategy-side{background:#f6faf7;border-radius:11px;padding:15px}.strategy-side strong{display:block;margin-bottom:6px}.strategy-side span{font-size:12px;color:#77867d}
         .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#89968f;font-size:10px;text-transform:uppercase;letter-spacing:.09em;font-weight:700;padding:0 10px 11px}td{padding:12px 10px;border-top:1px solid #eef2ef;font-size:12px;color:#405149}td:first-child,th:first-child{padding-left:0}.empty-row{text-align:center;color:#8a968f;padding:24px 8px;font-size:13px}
         .bottom-note{color:#8a968f;font-size:11px;text-align:center;margin-top:22px}.toast{position:fixed;right:24px;bottom:24px;max-width:min(420px,calc(100vw - 32px));background:#18392e;color:white;border-radius:12px;padding:14px 17px;box-shadow:0 12px 35px #0e29234d;font-size:13px;opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none;z-index:5}.toast.show{opacity:1;transform:translateY(0)}.toast.error{background:#833c38}
+        /* Signal monitor */
+        .monitor-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+        .monitor-btn{padding:10px 20px;border-radius:10px;font-size:13px;font-weight:700;border:0;cursor:pointer;transition:.15s}
+        .monitor-btn.off{background:#fff;color:#315348;border:1px solid #dce7e1}
+        .monitor-btn.on{background:#176348;color:#fff;box-shadow:0 4px 12px #17634830}
+        .monitor-btn:disabled{opacity:.5;cursor:not-allowed}
+        .signal-banner{border-radius:12px;padding:16px 20px;margin-bottom:14px;display:none;animation:banner-pop .25s ease}
+        .signal-banner.entry{display:flex;align-items:center;gap:14px;background:#fff3cd;border:2px solid #e6a817}
+        .signal-banner.exit{display:flex;align-items:center;gap:14px;background:#d4edda;border:2px solid #28a745}
+        .signal-banner.waiting{display:flex;align-items:center;gap:14px;background:#e8f4fd;border:2px solid #2196f3}
+        @keyframes banner-pop{from{transform:scale(.97);opacity:0}to{transform:scale(1);opacity:1}}
+        .signal-icon{font-size:28px;line-height:1}
+        .signal-title{font-size:15px;font-weight:750;letter-spacing:-.3px}
+        .signal-detail{font-size:12px;color:#5a6a62;margin-top:4px;line-height:1.5}
+        .dir-badges{display:flex;gap:10px;margin-bottom:14px}
+        .dir-badge{flex:1;border-radius:11px;padding:14px 16px;text-align:center;border:2px solid transparent}
+        .dir-badge.green{background:#e4f4eb;border-color:#23966a}.dir-badge.red{background:#fdf0ef;border-color:#bf514d}.dir-badge.muted-bg{background:#f4f7f5;border-color:#dfe7e2}
+        .dir-badge-label{font-size:11px;color:#74847b;font-weight:700;text-transform:uppercase;letter-spacing:.1em}
+        .dir-badge-dir{font-size:20px;font-weight:800;margin:6px 0 2px}
+        .dir-badge-price{font-size:12px;color:#77867d}
+        .signal-log{max-height:220px;overflow-y:auto;display:grid;gap:6px}
+        .signal-log-row{display:flex;align-items:center;gap:10px;background:#f6faf7;border-radius:8px;padding:9px 12px;font-size:12px}
+        .signal-log-row.entry-log{background:#fffbf0;border-left:3px solid #e6a817}
+        .signal-log-row.exit-log{background:#f0fff4;border-left:3px solid #28a745}
+        .signal-log-row.waiting-log{background:#f0f7ff;border-left:3px solid #2196f3}
+        .log-time{color:#77867d;min-width:70px;font-size:11px}
+        .log-type{font-weight:700;min-width:52px}
+        .log-desc{color:#405149;flex:1}
         @media(max-width:900px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}
         @media(max-width:560px){.shell{padding:18px 15px 34px}.topbar{align-items:flex-start}.top-actions{gap:8px;align-items:flex-end;flex-direction:column}.intro{margin-top:32px;align-items:flex-start;gap:15px;flex-direction:column}.intro h1{font-size:28px}.metrics{gap:9px}.card{padding:15px}.metric-value{font-size:19px}.setup ul,.strategy-sides{grid-template-columns:1fr}.dashboard-tabs{gap:0}.dashboard-tab{flex:1;padding:11px 6px;font-size:11px}}
     </style>
@@ -132,6 +160,34 @@
             </section>
 
             <section class="card" style="margin-bottom:16px">
+                <div class="section-head">
+                    <h2>⚡ Live Signal Monitor</h2>
+                    <span>1-minute ATM CE/PE · Supertrend 10,3 entry & exit alerts</span>
+                </div>
+                <div class="monitor-bar">
+                    <button id="monitor-toggle" class="monitor-btn off" type="button" disabled>Start Monitoring</button>
+                    <span id="monitor-status-text" style="font-size:12px;color:#77867d">Enable monitoring to receive entry and exit alerts.</span>
+                </div>
+                <div id="monitor-signal-banner" class="signal-banner"></div>
+                <div class="dir-badges">
+                    <div id="monitor-ce-badge" class="dir-badge muted-bg">
+                        <div class="dir-badge-label">ATM CE</div>
+                        <div id="monitor-ce-dir" class="dir-badge-dir muted">—</div>
+                        <div id="monitor-ce-price" class="dir-badge-price">Supertrend —</div>
+                    </div>
+                    <div id="monitor-pe-badge" class="dir-badge muted-bg">
+                        <div class="dir-badge-label">ATM PE</div>
+                        <div id="monitor-pe-dir" class="dir-badge-dir muted">—</div>
+                        <div id="monitor-pe-price" class="dir-badge-price">Supertrend —</div>
+                    </div>
+                </div>
+                <div class="section-head" style="margin-bottom:10px"><h2 style="font-size:13px">Signal log</h2><span id="monitor-log-count">No signals yet</span></div>
+                <div id="monitor-signal-log" class="signal-log">
+                    <div style="text-align:center;color:#8a968f;font-size:13px;padding:14px 0">Start monitoring to see live entry and exit signals.</div>
+                </div>
+            </section>
+
+            <section class="card" style="margin-bottom:16px">
                 <div class="section-head"><h2>ATM option Supertrend status</h2><span>Current strike and closed-candle direction</span></div>
                 <div id="option-strategy-status" class="strategy-status">
                     <div class="position-empty">Waiting for the current ATM CE and PE contracts.</div>
@@ -150,7 +206,7 @@
                         <div><div class="position-symbol">Green → red flip → prior-low close → short ATM</div><div class="position-detail">The opposite ATM option must be green. Entry is confirmed by a red option candle closing below the previous candle low.<br><span id="option-lot-summary">{{ $settings['paperLots'] }} lot(s) · 65 qty per lot</span> · paper-only</div></div>
                         <span class="chip">PAPER</span>
                     </div>
-                    <div class="position-detail" style="padding:12px 3px 0">Exit when the held option flips red to green on a closed 1-minute candle. The 9:15 candle is confirmed at 9:16. Prior-session candles are reused so the Supertrend can be ready near the open; if history is unavailable, entries wait until the required candle history is available.</div>
+                    <div class="position-detail" style="padding:12px 3px 0">Exit when the held option flips red to green on a closed 1-minute candle. The 9:15 candle is confirmed at 9:16. No new entries after 14:35 IST · all open positions are force-closed at 15:20 IST. Prior-session candles are reused so the Supertrend can be ready near the open; if history is unavailable, entries wait until the required candle history is available.</div>
                 </article>
             </section>
 
@@ -425,6 +481,13 @@
         renderOpenPositions('heikin-open-position', allOpenPositions.filter((position) => position.strategy !== 'atm_options_1m'));
         renderOpenPositions('options-open-position', allOpenPositions.filter((position) => position.strategy === 'atm_options_1m'));
 
+        // Enable/disable monitor button based on strategy data availability
+        const monitorBtn = document.getElementById('monitor-toggle');
+        monitorBtn.disabled = !optionStrategy;
+
+        // Run monitor logic on every update
+        processMonitorUpdate(optionStrategy);
+
         const optionStrategyStatus = document.getElementById('option-strategy-status');
         if (!optionStrategy) {
             optionStrategyStatus.innerHTML = workerNeedsRestart
@@ -456,13 +519,16 @@
                 ? ` History backfill retry at ${tickTime(optionStrategy.history_retry_at)}.`
                 : '';
             optionStrategyStatus.innerHTML = `<div class="strategy-sides">${renderOptionSide('ATM CE', optionStrategy.ce)}${renderOptionSide('ATM PE', optionStrategy.pe)}</div><div class="position-detail">NIFTY spot reference ${escapeHtml(money(stream?.atm_reference_price))} · ATM ${escapeHtml(optionStrategy.atm_strike)} · weekly expiry ${escapeHtml(optionStrategy.expiry)} · ATR ${escapeHtml(optionStrategy.atr_period)} · multiplier ${escapeHtml(optionStrategy.multiplier)}</div>`;
+            const confirmed = optionStrategy.confirmed_entry || null;
             document.getElementById('option-strategy-rule').textContent = position
-                ? `Open short ${position.option_type} · ${position.symbol}. Exit when this held option’s Supertrend flips red to green on a closed 1-minute candle.`
+                ? `Open short ${position.option_type} · ${position.symbol}. Exit when this held option’s Supertrend flips red to green on a closed 1-minute candle. Force-close at ${optionStrategy.squareoff_time || "15:20"} IST.`
+                : confirmed
+                    ? `Signal confirmed ·  entry · waiting for the next candle's first tick to capture the real open price.`
                 : pending
                     ? `Waiting to short ${pending.option_type}: the opposite option must be green and the selected option must close below its previous candle low.`
                     : optionStrategy.history_error
                         ? `Option history is incomplete: ${optionStrategy.history_error}. Signals wait until enough closed candles are available.${historyRetry}`
-                    : 'Entry: an option Supertrend flips green to red, the opposite option is green, and the red option closes below the previous candle low. Exit: the held option flips red to green on a closed 1-minute candle.';
+                    : `Entry: an option Supertrend flips green to red, the opposite option is green, and the red option closes below the previous candle low (9:15–14:35 IST). Exit: the held option flips red to green on a closed 1-minute candle. No new entries after ${optionStrategy.entry_cutoff_time || "14:35"} IST - all open positions force-closed at ${optionStrategy.squareoff_time || "15:20"} IST.`;
         }
 
         const alerts = data.alerts || [];
@@ -531,6 +597,228 @@
             showToast(`Could not enable flip sound: ${error instanceof Error ? error.message : 'browser audio could not start.'}`, true);
         }
     });
+
+    // ── Live Signal Monitor ──────────────────────────────────────────────────
+    let monitorActive = false;
+    let monitorAudioContext = null;
+    let monitorSignalLog = [];
+    let prevCeDirection = null;
+    let prevPeDirection = null;
+    let prevOpenTradeId = null;
+    let prevPendingEntry = null;
+    const MAX_LOG_ROWS = 50;
+
+    function monitorSound(type) {
+        try {
+            monitorAudioContext ??= new AudioContext();
+            monitorAudioContext.resume();
+            const ctx = monitorAudioContext;
+            const now = ctx.currentTime;
+            const freqs = type === 'entry' ? [660, 880, 1100] : type === 'exit' ? [880, 660] : [440, 440];
+            freqs.forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                const start = now + i * 0.15;
+                osc.type = type === 'entry' ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, start);
+                gain.gain.setValueAtTime(0.001, start);
+                gain.gain.exponentialRampToValueAtTime(0.2, start + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.2);
+            });
+        } catch (_) {}
+    }
+
+    function addSignalLog(type, description, timestamp) {
+        monitorSignalLog.unshift({ type, description, timestamp: timestamp || new Date().toISOString() });
+        if (monitorSignalLog.length > MAX_LOG_ROWS) monitorSignalLog.pop();
+        renderMonitorLog();
+    }
+
+    function renderMonitorLog() {
+        const container = document.getElementById('monitor-signal-log');
+        const count = document.getElementById('monitor-log-count');
+        if (monitorSignalLog.length === 0) {
+            container.innerHTML = '<div style="text-align:center;color:#8a968f;font-size:13px;padding:14px 0">No signals yet.</div>';
+            count.textContent = 'No signals yet';
+            return;
+        }
+        count.textContent = monitorSignalLog.length + ' signal' + (monitorSignalLog.length > 1 ? 's' : '');
+        container.innerHTML = monitorSignalLog.map(row => {
+            const cls = row.type === 'entry' ? 'entry-log' : row.type === 'exit' ? 'exit-log' : 'waiting-log';
+            const label = row.type === 'entry' ? '🔴 ENTRY' : row.type === 'exit' ? '🟢 EXIT' : '⏳ WAIT';
+            return `<div class="signal-log-row ${cls}"><span class="log-time">${escapeHtml(tickTime(row.timestamp))}</span><span class="log-type">${label}</span><span class="log-desc">${escapeHtml(row.description)}</span></div>`;
+        }).join('');
+    }
+
+    function showSignalBanner(type, title, detail) {
+        const banner = document.getElementById('monitor-signal-banner');
+        banner.className = 'signal-banner ' + type;
+        const icon = type === 'entry' ? '🚨' : type === 'exit' ? '✅' : '⏳';
+        banner.innerHTML = `<div class="signal-icon">${icon}</div><div><div class="signal-title">${escapeHtml(title)}</div><div class="signal-detail">${escapeHtml(detail)}</div></div>`;
+        banner.style.display = 'flex';
+        // hide after 30 seconds if no new signal
+        clearTimeout(banner._hideTimer);
+        banner._hideTimer = setTimeout(() => { banner.style.display = 'none'; }, 30000);
+    }
+
+    function updateMonitorBadge(id, badgeId, direction, supertrendPrice) {
+        const badge = document.getElementById(badgeId);
+        const dirEl = document.getElementById(id + '-dir');
+        const priceEl = document.getElementById(id + '-price');
+        if (!direction) {
+            badge.className = 'dir-badge muted-bg';
+            dirEl.className = 'dir-badge-dir muted';
+            dirEl.textContent = '—';
+        } else {
+            badge.className = 'dir-badge ' + direction;
+            dirEl.className = 'dir-badge-dir ' + (direction === 'green' ? 'positive' : 'negative');
+            dirEl.textContent = direction.toUpperCase();
+        }
+        priceEl.textContent = supertrendPrice != null ? 'Supertrend ' + money(supertrendPrice) : 'Supertrend —';
+    }
+
+    function processMonitorUpdate(optionStrategy) {
+        if (!monitorActive || !optionStrategy) return;
+
+        const ce = optionStrategy.ce;
+        const pe = optionStrategy.pe;
+        const pending = optionStrategy.pending_entry;
+        const confirmedMon = optionStrategy.confirmed_entry || null;
+        const openPos = optionStrategy.open_position;
+        const ceDir = ce?.direction || null;
+        const peDir = pe?.direction || null;
+        const openTradeId = openPos?.id || null;
+
+        // Update direction badges always
+        updateMonitorBadge('monitor-ce', 'monitor-ce-badge', ceDir, ce?.supertrend_price);
+        updateMonitorBadge('monitor-pe', 'monitor-pe-badge', peDir, pe?.supertrend_price);
+
+        // Detect CE flip green → red OR red at open (signal for CE short entry)
+        const ceJustWentRed = ceDir === 'red' && prevCeDirection !== 'red';
+        if (ceJustWentRed) {
+            const oppositeGreen = peDir === 'green';
+            const isOpen = optionStrategy.ce?.candle_time && new Date(optionStrategy.ce.candle_time).getHours() === 3; // UTC 9:15-9:26 IST = 3:45-3:56 UTC
+            const label = (prevCeDirection === null || prevCeDirection === undefined) ? 'CE red at open' : 'CE flipped red';
+            const msg = oppositeGreen
+                ? `${label}. PE is green. Waiting for CE to close below previous candle low for entry confirmation.`
+                : `${label} but PE is NOT green (${peDir || '—'}). Entry condition not met.`;
+            addSignalLog('waiting', msg, optionStrategy.updated_at);
+            if (oppositeGreen) {
+                monitorSound('waiting');
+                showSignalBanner('waiting', `CE Supertrend RED — Watching for entry`, msg);
+                showToast(`⚡ ${label} · PE green · Watching for entry confirmation`);
+            }
+        }
+
+        // Detect PE flip green → red OR red at open (signal for PE short entry)
+        const peJustWentRed = peDir === 'red' && prevPeDirection !== 'red';
+        if (peJustWentRed) {
+            const oppositeGreen = ceDir === 'green';
+            const label = (prevPeDirection === null || prevPeDirection === undefined) ? 'PE red at open' : 'PE flipped red';
+            const msg = oppositeGreen
+                ? `${label}. CE is green. Waiting for PE to close below previous candle low for entry confirmation.`
+                : `${label} but CE is NOT green (${ceDir || '—'}). Entry condition not met.`;
+            addSignalLog('waiting', msg, optionStrategy.updated_at);
+            if (oppositeGreen) {
+                monitorSound('waiting');
+                showSignalBanner('waiting', `PE Supertrend RED — Watching for entry`, msg);
+                showToast(`⚡ ${label} · CE green · Watching for entry confirmation`);
+            }
+        }
+
+        // Detect confirmed entry (signal candle closed, waiting for next tick)
+        if (confirmedMon !== null && prevPendingEntry !== null && pending === null && openTradeId === null) {
+            const msg = `Signal candle closed · ${confirmedMon.option_type} · waiting for the next candle's first tick to record the real entry price.`;
+            addSignalLog('waiting', msg, optionStrategy.updated_at);
+            monitorSound('waiting');
+            showSignalBanner('waiting', `⏳ ${confirmedMon.option_type} Entry confirmed — capturing open price`, msg);
+        }
+
+        // Detect new open trade (entry filled at next-candle first tick)
+        if (openTradeId !== null && openTradeId !== prevOpenTradeId && prevOpenTradeId === null) {
+            const symbol = openPos.symbol || openPos.option_type;
+            const msg = `ENTRY: Short ${openPos.option_type} · ${symbol}. Exit when this option flips red to green.`;
+            addSignalLog('entry', msg, optionStrategy.updated_at);
+            monitorSound('entry');
+            showSignalBanner('entry', `🚨 ENTRY — Short ${openPos.option_type} · ${symbol}`, 'Filled at next-candle open price.');
+            showToast(`🚨 ENTRY · Short ${openPos.option_type} · ${symbol}`);
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('ATM 1-min Entry', { body: `Short ${openPos.option_type} · ${symbol}` });
+            }
+        }
+
+        // Detect trade closed (exit — held option flipped red to green)
+        if (prevOpenTradeId !== null && openTradeId === null) {
+            const msg = `EXIT: Held option Supertrend flipped red to green. Position closed. Looking for next entry.`;
+            addSignalLog('exit', msg, optionStrategy.updated_at);
+            monitorSound('exit');
+            showSignalBanner('exit', '✅ EXIT — Held option flipped GREEN', 'Red-to-green flip on a closed 1-minute candle. Ready for next entry.');
+            showToast('✅ EXIT · Supertrend flipped green · Position closed');
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('ATM 1-min Exit', { body: 'Held option flipped red to green. Position closed.' });
+            }
+        }
+
+        // Update monitor status text
+        const statusText = document.getElementById('monitor-status-text');
+        if (openPos) {
+            statusText.textContent = `IN TRADE: Short ${openPos.option_type} · ${openPos.symbol} · Exit on red-to-green flip.`;
+            statusText.style.color = '#bf514d';
+            statusText.style.fontWeight = '700';
+        } else if (confirmedMon) {
+            statusText.textContent = `Signal confirmed · ${confirmedMon.option_type} · waiting for next candle's first tick (real entry price).`;
+            statusText.style.color = '#c98c2c';
+            statusText.style.fontWeight = '700';
+        } else if (pending) {
+            statusText.textContent = `Waiting: ${pending.option_type} flipped red + opposite green · confirming close below previous low.`;
+            statusText.style.color = '#c98c2c';
+            statusText.style.fontWeight = '700';
+        } else {
+            statusText.textContent = 'Monitoring CE & PE 1-minute Supertrend for flip signals.';
+            statusText.style.color = '#176348';
+            statusText.style.fontWeight = '600';
+        }
+
+        prevCeDirection = ceDir;
+        prevPeDirection = peDir;
+        prevOpenTradeId = openTradeId;
+        prevPendingEntry = pending;
+    }
+
+    document.getElementById('monitor-toggle').addEventListener('click', async () => {
+        const btn = document.getElementById('monitor-toggle');
+        if (!monitorActive) {
+            try {
+                if ('AudioContext' in window) {
+                    monitorAudioContext ??= new AudioContext();
+                    await monitorAudioContext.resume();
+                }
+            } catch (_) {}
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission();
+            }
+            monitorActive = true;
+            btn.textContent = 'Stop Monitoring';
+            btn.className = 'monitor-btn on';
+            document.getElementById('monitor-status-text').textContent = 'Monitoring CE & PE 1-minute Supertrend for flip signals.';
+            document.getElementById('monitor-status-text').style.color = '#176348';
+            showToast('Live signal monitor started.');
+        } else {
+            monitorActive = false;
+            btn.textContent = 'Start Monitoring';
+            btn.className = 'monitor-btn off';
+            document.getElementById('monitor-status-text').textContent = 'Enable monitoring to receive entry and exit alerts.';
+            document.getElementById('monitor-status-text').style.color = '#77867d';
+            document.getElementById('monitor-status-text').style.fontWeight = '400';
+            document.getElementById('monitor-signal-banner').style.display = 'none';
+            showToast('Live signal monitor stopped.');
+        }
+    });
+    // ── End Live Signal Monitor ───────────────────────────────────────────────
 
     async function refreshDashboard() {
         try {

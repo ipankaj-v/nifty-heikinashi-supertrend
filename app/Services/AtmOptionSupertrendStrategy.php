@@ -17,6 +17,12 @@ class AtmOptionSupertrendStrategy
 
     private const PENDING_ENTRY_CACHE_KEY = 'angelone.atm_options_1m.pending_entry';
 
+    /** No new entries are accepted at or after this time (HH:MM, IST). */
+    private const ENTRY_CUTOFF_TIME = '14:35';
+
+    /** Any open trade is force-closed at or after this time (HH:MM, IST). */
+    private const SQUAREOFF_TIME = '15:20';
+
     private const HISTORY_CACHE_PREFIX = 'angelone.atm_options_1m.candles.';
 
     private const HISTORY_RETRY_CACHE_PREFIX = 'angelone.atm_options_1m.history_retry.';
@@ -25,19 +31,35 @@ class AtmOptionSupertrendStrategy
 
     private const MAX_CANDLES = 3000;
 
+    /** @var array<string, list<array<int, string|int|float|null>>> */
     private array $candlesByToken = [];
 
+    /**
+     * Last computed direction per token: 1=green, -1=red.
+     *
+     * @var array<string, int>
+     */
     private array $directionsByToken = [];
 
+    /**
+     * Direction from the previous candle — used to detect flips without
+     * re-running the full analysis twice.
+     *
+     * @var array<string, int>
+     */
+    private array $prevDirectionsByToken = [];
+
+    /** @var array<string, float> */
     private array $supertrendPricesByToken = [];
 
+    /** @var array<string, bool> */
     private array $historyReadyByToken = [];
 
+    /** @var array<string, string> CE or PE */
     private array $optionTypesByToken = [];
 
+    /** @var array<string, OneMinuteCandleAggregator> */
     private array $aggregators = [];
-
-    private ?CarbonImmutable $analysisHistoryStart = null;
 
     private ?array $atmOptions = null;
 
@@ -60,26 +82,25 @@ class AtmOptionSupertrendStrategy
         $activeTokens = [];
 
         foreach (['CE' => 'ce', 'PE' => 'pe'] as $optionType => $contractKey) {
-            $contract = $atmOptions[$contractKey];
-            $token = (string) $contract['token'];
+            $token = (string) $atmOptions[$contractKey]['token'];
             $activeTokens[] = $token;
             $this->optionTypesByToken[$token] = $optionType;
             $this->ensureTokenState($token, $now);
         }
 
-        $this->alignCurrentOptionHistory();
-
+        // Clear a pending entry when the ATM strike changes or the day rolls.
         $pendingEntry = $this->pendingEntry();
-        $pendingSignalTime = $pendingEntry === null
-            ? null
-            : CarbonImmutable::parse((string) $pendingEntry['signal_time'], config('angelone.timezone'));
 
-        if ($pendingEntry !== null
-            && (! in_array((string) $pendingEntry['token'], $activeTokens, true)
-                || ! $pendingSignalTime->isSameDay($now))) {
-            $this->clearPendingEntry();
+        if ($pendingEntry !== null) {
+            $signalTime = CarbonImmutable::parse((string) $pendingEntry['signal_time'], config('angelone.timezone'));
+
+            if (! in_array((string) $pendingEntry['token'], $activeTokens, true)
+                || ! $signalTime->isSameDay($now)) {
+                $this->clearPendingEntry();
+            }
         }
 
+        // Keep tracking the open-trade token even after the ATM strike changes.
         if ($openTrade !== null && ! in_array((string) $openTrade->token, $activeTokens, true)) {
             $this->optionTypesByToken[(string) $openTrade->token] = $openTrade->direction;
             $this->ensureTokenState((string) $openTrade->token, $now);
@@ -110,6 +131,59 @@ class AtmOptionSupertrendStrategy
     }
 
     /**
+     * Force-close any open position at or after the intraday squareoff time.
+     * Call this on every incoming tick so the close fires as soon as a tick
+     * arrives at or after SQUAREOFF_TIME.
+     *
+     * @return array{status: string, option_type?: string, option_symbol?: string, exit_price?: float, trade_id?: int}
+     */
+    public function squareOffIfDue(CarbonImmutable $tickTime, float $price): array
+    {
+        if ($tickTime->format('H:i') < self::SQUAREOFF_TIME) {
+            return ['status' => 'not_due'];
+        }
+
+        $openTrade = $this->openTrade();
+
+        if ($openTrade === null) {
+            $this->clearPendingEntry();
+
+            return ['status' => 'no_open_trade'];
+        }
+
+        Log::info('ATM option strategy intraday squareoff triggered.', [
+            'trade_id' => $openTrade->id,
+            'symbol' => $openTrade->symbol,
+            'squareoff_time' => self::SQUAREOFF_TIME,
+            'tick_time' => $tickTime->toIso8601String(),
+        ]);
+
+        return $this->closeTrade(
+            $openTrade,
+            $price,
+            $tickTime,
+            $tickTime,
+            null,
+            'Intraday squareoff at '.self::SQUAREOFF_TIME.' IST',
+        );
+    }
+
+    /**
+     * Process one tick for the given option token.
+     *
+     * Entry logic (in order):
+     *   1. The option's 1-minute candle closes.
+     *   2. Supertrend is recomputed on regular OHLC candles (ATR 10, mult 3).
+     *   3. If the token's Supertrend flipped green→red on this candle AND the
+     *      opposite token is currently green → store a pending entry for this
+     *      token (overwrites any previous pending entry for the same token).
+     *   4. On every red candle while there is a pending entry for this token:
+     *      if close < previous candle low → open a short paper trade.
+     *   5. Cancel the pending entry if the token flips back green.
+     *
+     * Exit logic:
+     *   - When the held token's Supertrend flips red→green → close the trade.
+     *
      * @return array{status: string, option_type?: string, option_symbol?: string, entry_price?: float, exit_price?: float, trade_id?: int}
      */
     public function processTick(string $token, float $price, CarbonImmutable $tickTime, ?float $niftySpotPrice = null): array
@@ -120,12 +194,37 @@ class AtmOptionSupertrendStrategy
             return ['status' => 'ignored'];
         }
 
+        // ── Stage 2: capture first tick of next candle as the entry price ─
+        // A confirmed entry was stored when the signal candle closed. The very
+        // first price tick that arrives in the new minute is the real open
+        // price at which you would be filled, so we use that as entry_price.
+        $confirmedEntry = $this->confirmedEntry();
+
+        if ($confirmedEntry !== null && $confirmedEntry['token'] === $token) {
+            $signalMinute = CarbonImmutable::parse((string) $confirmedEntry['signal_time'], config('angelone.timezone'))
+                ->startOfMinute();
+            $tickMinute = $tickTime->startOfMinute();
+
+            // Only fire once we are in a minute strictly after the signal candle.
+            if ($tickMinute->greaterThan($signalMinute)) {
+                $this->clearConfirmedEntry();
+
+                return $this->openTradeNow(
+                    $confirmedEntry,
+                    $price,
+                    $tickTime,
+                    $niftySpotPrice,
+                );
+            }
+        }
+
         $closedCandle = $this->aggregators[$token]->addTick($tickTime, $price);
 
         if ($closedCandle === null) {
             return ['status' => 'collecting'];
         }
 
+        // ── Append the closed candle ──────────────────────────────────────
         $candles = $this->candlesByToken[$token] ?? [];
         $closedCandleTime = CarbonImmutable::parse((string) $closedCandle[0], config('angelone.timezone'));
         $lastCandleTime = isset($candles[array_key_last($candles)][0])
@@ -141,9 +240,9 @@ class AtmOptionSupertrendStrategy
         $this->candlesByToken[$token] = $candles;
         Cache::put($this->historyCacheKey($token), $candles, now()->addDays(8));
 
-        $analysisCandles = $this->candlesForAnalysis($token);
+        // ── Recompute Supertrend ──────────────────────────────────────────
         $analysis = $this->indicator->analyzeRegularCandles(
-            $analysisCandles,
+            $candles,
             (int) config('angelone.atr_period'),
             (float) config('angelone.supertrend_multiplier'),
         );
@@ -154,23 +253,29 @@ class AtmOptionSupertrendStrategy
             return ['status' => 'warming_up'];
         }
 
+        // Track per-token previous direction before updating.
+        $this->prevDirectionsByToken[$token] = $analysis['previous_direction'];
         $this->directionsByToken[$token] = $analysis['direction'];
         $this->supertrendPricesByToken[$token] = $analysis['supertrend_price'];
         $this->clearHistoryRetryIfReady($token, count($candles), $tickTime);
 
-        $openTrade = $this->openTrade();
-        $isHeldOptionFlip = $openTrade !== null
-            && (string) $openTrade->token === $token
-            && $analysis['previous_direction'] === -1
-            && $analysis['direction'] === 1;
+        $currentDirection = $analysis['direction'];
+        $previousDirection = $analysis['previous_direction'];
 
-        if ($isHeldOptionFlip) {
+        // ── Exit: held option flipped red→green ───────────────────────────
+        $openTrade = $this->openTrade();
+
+        if ($openTrade !== null
+            && (string) $openTrade->token === $token
+            && $previousDirection === -1
+            && $currentDirection === 1) {
             return $this->closeTrade(
                 $openTrade,
                 (float) $closedCandle[4],
                 $closedCandleTime->addMinute(),
                 $tickTime,
                 $niftySpotPrice,
+                'Held option Supertrend flipped red to green on a 1-minute candle close',
             );
         }
 
@@ -180,15 +285,10 @@ class AtmOptionSupertrendStrategy
             return ['status' => 'position_open'];
         }
 
+        // ── Below here: no open trade, look for entries ───────────────────
         $optionType = $this->optionTypesByToken[$token] ?? null;
 
-        if ($optionType === null || $this->atmOptions === null) {
-            $this->updateStatus($tickTime);
-
-            return ['status' => 'no_action'];
-        }
-
-        if (! $this->isCurrentToken($token)) {
+        if ($optionType === null || $this->atmOptions === null || ! $this->isCurrentToken($token)) {
             $this->updateStatus($tickTime);
 
             return ['status' => 'no_action'];
@@ -204,33 +304,61 @@ class AtmOptionSupertrendStrategy
             return ['status' => 'history_incomplete'];
         }
 
-        if ($analysis['previous_direction'] === 1 && $analysis['direction'] === -1) {
-            $this->storePendingEntry([
-                'token' => $token,
-                'option_type' => $optionType,
-                'signal_time' => $analysis['signal_time']->toIso8601String(),
-            ]);
-        }
-
+        // Cancel this token's pending entry if it flipped back green.
         $pendingEntry = $this->pendingEntry();
 
         if ($pendingEntry !== null
             && $pendingEntry['token'] === $token
-            && $analysis['direction'] === 1) {
+            && $currentDirection === 1) {
             $this->clearPendingEntry();
             $pendingEntry = null;
         }
 
-        if ($pendingEntry === null || $pendingEntry['token'] !== $token || $analysis['direction'] !== -1) {
+        // ── Detect green→red flip → store pending entry (before cutoff) ──
+        // Also detect "red at open": if the direction is red on the first
+        // computable candle of the session (9:15–9:26 window), treat it as
+        // an entry signal — the option opened the day already in a downtrend.
+        if ($closedCandleTime->format('H:i') < self::ENTRY_CUTOFF_TIME) {
+            $oppositeDirection = $this->directionsByToken[$oppositeToken] ?? null;
+
+            $isFlip = $previousDirection === 1 && $currentDirection === -1;
+            $isRedAtOpen = $currentDirection === -1
+                && $closedCandleTime->format('H:i') <= '09:26'
+                && $closedCandleTime->format('H:i') >= '09:15'
+                && $pendingEntry === null;
+
+            if (($isFlip || $isRedAtOpen) && $oppositeDirection === 1) {
+                $this->storePendingEntry([
+                    'token' => $token,
+                    'option_type' => $optionType,
+                    'signal_time' => $closedCandleTime->toIso8601String(),
+                ]);
+                $pendingEntry = $this->pendingEntry();
+            }
+        }
+
+        // ── Entry confirmation: pending token is red, check previous low ──
+        if ($pendingEntry === null
+            || $pendingEntry['token'] !== $token
+            || $currentDirection !== -1) {
             $this->updateStatus($tickTime);
 
             return ['status' => $pendingEntry === null ? 'no_action' : 'waiting_for_entry'];
         }
 
-        $oppositeToken = $this->oppositeToken((string) $pendingEntry['option_type']);
-        $oppositeIsGreen = $oppositeToken !== null
-            && ($this->directionsByToken[$oppositeToken] ?? null) === 1;
-        $previousCandle = $analysisCandles[count($analysisCandles) - 2] ?? null;
+        // Block entry at or after cutoff time.
+        if ($closedCandleTime->format('H:i') >= self::ENTRY_CUTOFF_TIME) {
+            $this->clearPendingEntry();
+            $this->updateStatus($tickTime);
+
+            return ['status' => 'entry_cutoff'];
+        }
+
+        // The opposite option must still be green at the time of entry.
+        $oppositeIsGreen = ($this->directionsByToken[$oppositeToken] ?? null) === 1;
+
+        // Close < previous candle low (index -2 of the candle array).
+        $previousCandle = $candles[count($candles) - 2] ?? null;
         $closedBelowPreviousLow = is_array($previousCandle)
             && is_numeric($previousCandle[3])
             && (float) $closedCandle[4] < (float) $previousCandle[3];
@@ -244,11 +372,13 @@ class AtmOptionSupertrendStrategy
         return $this->openTradeForSignal(
             $pendingEntry,
             $closedCandle,
-            $closedCandleTime->addMinute(),
+            $closedCandleTime,
             $niftySpotPrice,
             $tickTime,
         );
     }
+
+    // ── Private helpers ───────────────────────────────────────────────────
 
     private function ensureTokenState(string $token, CarbonImmutable $now): void
     {
@@ -339,7 +469,6 @@ class AtmOptionSupertrendStrategy
                 'error' => $exception->getMessage(),
                 'cached_candle_count' => count($cachedCandles),
             ]);
-
             $this->historyReadyByToken[$token] = $historyWindowIsVerified || count($cachedCandles) < 500;
 
             return $cachedCandles;
@@ -399,76 +528,30 @@ class AtmOptionSupertrendStrategy
         return array_slice(array_values($candlesByTime), -self::MAX_CANDLES);
     }
 
+    /**
+     * Recompute and store the current direction for a token from its full
+     * candle history.  Used on startup and after history retries.
+     */
     private function refreshDirection(string $token): void
     {
+        $candles = $this->candlesByToken[$token] ?? [];
         $analysis = $this->indicator->analyzeRegularCandles(
-            $this->candlesForAnalysis($token),
+            $candles,
             (int) config('angelone.atr_period'),
             (float) config('angelone.supertrend_multiplier'),
         );
 
         if ($analysis !== null) {
+            $this->prevDirectionsByToken[$token] = $analysis['previous_direction'];
             $this->directionsByToken[$token] = $analysis['direction'];
             $this->supertrendPricesByToken[$token] = $analysis['supertrend_price'];
         } else {
-            unset($this->directionsByToken[$token], $this->supertrendPricesByToken[$token]);
+            unset(
+                $this->prevDirectionsByToken[$token],
+                $this->directionsByToken[$token],
+                $this->supertrendPricesByToken[$token],
+            );
         }
-    }
-
-    private function alignCurrentOptionHistory(): void
-    {
-        if ($this->atmOptions === null) {
-            $this->analysisHistoryStart = null;
-
-            return;
-        }
-
-        $firstCandleTimes = [];
-
-        foreach (['ce', 'pe'] as $contractKey) {
-            $token = (string) $this->atmOptions[$contractKey]['token'];
-            $candles = $this->candlesByToken[$token] ?? [];
-            $firstCandle = $candles[0] ?? null;
-
-            if (! is_array($firstCandle) || ! isset($firstCandle[0])) {
-                $this->analysisHistoryStart = null;
-
-                foreach (['ce', 'pe'] as $key) {
-                    $this->refreshDirection((string) $this->atmOptions[$key]['token']);
-                }
-
-                return;
-            }
-
-            $firstCandleTimes[] = CarbonImmutable::parse((string) $firstCandle[0], config('angelone.timezone'));
-        }
-
-        $this->analysisHistoryStart = $firstCandleTimes[0]->greaterThan($firstCandleTimes[1])
-            ? $firstCandleTimes[0]
-            : $firstCandleTimes[1];
-
-        foreach (['ce', 'pe'] as $key) {
-            $this->refreshDirection((string) $this->atmOptions[$key]['token']);
-        }
-    }
-
-    /**
-     * @return list<array<int, string|int|float|null>>
-     */
-    private function candlesForAnalysis(string $token): array
-    {
-        $candles = $this->candlesByToken[$token] ?? [];
-
-        if ($this->analysisHistoryStart === null || ! $this->isCurrentToken($token)) {
-            return $candles;
-        }
-
-        return array_values(array_filter(
-            $candles,
-            fn (array $candle): bool => isset($candle[0])
-                && CarbonImmutable::parse((string) $candle[0], config('angelone.timezone'))
-                    ->greaterThanOrEqualTo($this->analysisHistoryStart),
-        ));
     }
 
     private function retryHistoryIfDue(CarbonImmutable $now): void
@@ -484,7 +567,6 @@ class AtmOptionSupertrendStrategy
 
             if ($now->greaterThanOrEqualTo($retryAt)) {
                 $this->candlesByToken[$token] = $this->loadCandles($token, $now, true);
-                $this->alignCurrentOptionHistory();
                 $this->refreshDirection($token);
                 $this->updateStatus($now);
             }
@@ -534,14 +616,63 @@ class AtmOptionSupertrendStrategy
 
     private function pendingEntry(): ?array
     {
-        $pendingEntry = Cache::get(self::PENDING_ENTRY_CACHE_KEY);
+        $entry = Cache::get(self::PENDING_ENTRY_CACHE_KEY);
 
-        return is_array($pendingEntry) ? $pendingEntry : null;
+        return is_array($entry) ? $entry : null;
     }
 
     private function clearPendingEntry(): void
     {
         Cache::forget(self::PENDING_ENTRY_CACHE_KEY);
+    }
+
+    /**
+     * @param  array<string, mixed>  $pendingEntry
+     * @param  array<int, string|int|float|null>  $candle
+     * @return array{status: string, option_type: string, option_symbol: string, entry_price: float, trade_id: int}
+     */
+    private function openTradeForSignal(
+        array $pendingEntry,
+        array $candle,
+        CarbonImmutable $signalCandleTime,
+        ?float $niftySpotPrice,
+        CarbonImmutable $detectedAt,
+    ): array {
+        if ($this->atmOptions === null) {
+            return ['status' => 'no_action'];
+        }
+
+        $optionType = (string) $pendingEntry['option_type'];
+        $contract = $this->atmOptions[$optionType === 'CE' ? 'ce' : 'pe'];
+
+        $trade = PaperTrade::query()->create([
+            'strategy' => PaperTrade::STRATEGY_ATM_OPTIONS_1M,
+            'direction' => $optionType,
+            'symbol' => (string) $contract['symbol'],
+            'token' => (string) $contract['token'],
+            'expiry' => $this->atmOptions['expiry']->format('Y-m-d'),
+            'strike' => (int) $this->atmOptions['strike'],
+            'quantity' => max(1, (int) config('angelone.paper_lots')) * max(1, (int) ($contract['lotsize'] ?? 1)),
+            'entry_price' => (float) $candle[4],
+            'entry_futures_price' => $niftySpotPrice,
+            'signal_time' => $signalCandleTime,
+            'entry_time' => $signalCandleTime,
+            'status' => 'open',
+        ]);
+
+        $this->cachedOpenTrade = $trade;
+        $this->openTradeLoaded = true;
+        Cache::put(self::OPEN_TRADE_CACHE_KEY, $trade->id, now()->addDay());
+        $this->clearPendingEntry();
+        $this->updateStatus($detectedAt);
+
+        return [
+            'status' => 'entry',
+            'option_type' => $optionType,
+            'option_symbol' => $trade->symbol,
+            'entry_price' => (float) $candle[4],
+            'trade_id' => $trade->id,
+        ];
     }
 
     private function oppositeToken(string $optionType): ?string
@@ -590,50 +721,6 @@ class AtmOptionSupertrendStrategy
     }
 
     /**
-     * @param  array<string, mixed>  $pendingEntry
-     * @param  array<int, string|int|float|null>  $candle
-     * @return array{status: string, option_type: string, option_symbol: string, entry_price: float, trade_id: int}
-     */
-    private function openTradeForSignal(
-        array $pendingEntry,
-        array $candle,
-        CarbonImmutable $entryTime,
-        ?float $niftySpotPrice,
-        CarbonImmutable $detectedAt,
-    ): array {
-        $optionType = (string) $pendingEntry['option_type'];
-        $contract = $this->atmOptions[$optionType === 'CE' ? 'ce' : 'pe'];
-        $trade = PaperTrade::query()->create([
-            'strategy' => PaperTrade::STRATEGY_ATM_OPTIONS_1M,
-            'direction' => $optionType,
-            'symbol' => (string) $contract['symbol'],
-            'token' => (string) $contract['token'],
-            'expiry' => $this->atmOptions['expiry']->format('Y-m-d'),
-            'strike' => (int) $this->atmOptions['strike'],
-            'quantity' => max(1, (int) config('angelone.paper_lots')) * max(1, (int) ($contract['lotsize'] ?? 1)),
-            'entry_price' => (float) $candle[4],
-            'entry_futures_price' => $niftySpotPrice,
-            'signal_time' => CarbonImmutable::parse((string) $pendingEntry['signal_time'], config('angelone.timezone')),
-            'entry_time' => $entryTime,
-            'status' => 'open',
-        ]);
-
-        $this->cachedOpenTrade = $trade;
-        $this->openTradeLoaded = true;
-        Cache::put(self::OPEN_TRADE_CACHE_KEY, $trade->id, now()->addDay());
-        $this->clearPendingEntry();
-        $this->updateStatus($detectedAt);
-
-        return [
-            'status' => 'entry',
-            'option_type' => $optionType,
-            'option_symbol' => $trade->symbol,
-            'entry_price' => (float) $candle[4],
-            'trade_id' => $trade->id,
-        ];
-    }
-
-    /**
      * @return array{status: string, option_type: string, option_symbol: string, exit_price: float, trade_id: int}
      */
     private function closeTrade(
@@ -642,15 +729,16 @@ class AtmOptionSupertrendStrategy
         CarbonImmutable $exitTime,
         CarbonImmutable $detectedAt,
         ?float $niftySpotPrice,
+        string $exitReason = 'Held option Supertrend flipped red to green on a 1-minute candle close',
     ): array {
-        DB::transaction(function () use ($trade, $exitPrice, $exitTime, $niftySpotPrice): void {
+        DB::transaction(function () use ($trade, $exitPrice, $exitTime, $niftySpotPrice, $exitReason): void {
             $trade->update([
                 'status' => 'closed',
                 'exit_price' => $exitPrice,
                 'exit_futures_price' => $niftySpotPrice,
                 'realized_pnl' => round(((float) $trade->entry_price - $exitPrice) * $trade->quantity, 2),
                 'exit_time' => $exitTime,
-                'exit_reason' => 'Held option Supertrend flipped red to green on a 1-minute candle close',
+                'exit_reason' => $exitReason,
             ]);
         });
 
@@ -676,9 +764,10 @@ class AtmOptionSupertrendStrategy
         }
 
         $minimumCandles = (int) config('angelone.atr_period') + 2;
+
         $contractState = function (string $key) use ($minimumCandles): array {
             $token = (string) $this->atmOptions[$key]['token'];
-            $candles = $this->candlesForAnalysis($token);
+            $candles = $this->candlesByToken[$token] ?? [];
 
             return [
                 'token' => $token,
@@ -696,16 +785,17 @@ class AtmOptionSupertrendStrategy
                 'candle_time' => $candles === [] ? null : $candles[array_key_last($candles)][0],
             ];
         };
+
         $openTrade = $this->openTrade();
         $pendingEntry = $this->pendingEntry();
-        $trackedTokens = array_merge(
+        $trackedTokens = array_unique(array_merge(
             [(string) $this->atmOptions['ce']['token'], (string) $this->atmOptions['pe']['token']],
             $openTrade === null ? [] : [(string) $openTrade->token],
-        );
+        ));
         $historyRetries = [];
         $historyErrors = [];
 
-        foreach (array_unique($trackedTokens) as $token) {
+        foreach ($trackedTokens as $token) {
             $retry = Cache::get($this->historyRetryCacheKey($token, $now));
 
             if (is_array($retry)) {
@@ -726,6 +816,8 @@ class AtmOptionSupertrendStrategy
             'minimum_candles' => $minimumCandles,
             'atm_strike' => (int) $this->atmOptions['strike'],
             'expiry' => $this->atmOptions['expiry']->format('Y-m-d'),
+            'entry_cutoff_time' => self::ENTRY_CUTOFF_TIME,
+            'squareoff_time' => self::SQUAREOFF_TIME,
             'ce' => $contractState('ce'),
             'pe' => $contractState('pe'),
             'pending_entry' => $pendingEntry,
