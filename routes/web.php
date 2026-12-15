@@ -1,7 +1,15 @@
 <?php
 
+use App\Http\Controllers\MarketIntelligenceController;
 use App\Http\Controllers\PaperTradingController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PaperTradingController::class, 'index'])->name('dashboard');
 Route::get('/dashboard/data', [PaperTradingController::class, 'dashboard'])->name('dashboard.data');
+Route::get('/dashboard/stock-screener', [PaperTradingController::class, 'stockScreener'])->name('stock-screener.data');
+Route::get('/dashboard/stock-screener.csv', [PaperTradingController::class, 'stockScreenerCsv'])->name('stock-screener.csv');
+Route::get('/dashboard/market-intelligence', [MarketIntelligenceController::class, 'summary'])->name('market-intelligence.summary');
+Route::get('/dashboard/option-chain/options', [MarketIntelligenceController::class, 'optionMetadata'])->name('market-intelligence.options');
+Route::get('/dashboard/option-chain', [MarketIntelligenceController::class, 'optionChain'])->name('market-intelligence.option-chain');
+Route::get('/dashboard/option-chain/history', [MarketIntelligenceController::class, 'optionChainHistory'])->name('market-intelligence.option-chain.history');
+Route::get('/dashboard/option-chain/backtest', [MarketIntelligenceController::class, 'optionChainBacktest'])->name('market-intelligence.option-chain.backtest');

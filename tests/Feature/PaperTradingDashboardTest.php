@@ -61,7 +61,37 @@ class PaperTradingDashboardTest extends TestCase
             ->assertSee('historical backfill retry at')
             ->assertSee('candle-history gap')
             ->assertSee('ATM CE')
-            ->assertSee('ATM PE');
+            ->assertSee('ATM PE')
+            ->assertSee('Stock screener')
+            ->assertSee('Volatile')
+            ->assertSee('Momentum Stocks')
+            ->assertSee('Scan NSE stocks')
+            ->assertSee('Market intelligence')
+            ->assertSee('Top F&O gainers and losers')
+            ->assertSee('Option chain')
+            ->assertSee('id="option-chain-tab"', false)
+            ->assertSee('id="option-chain-dashboard" role="tabpanel" aria-labelledby="option-chain-tab" hidden', false)
+            ->assertSee('PCR · visible strikes')
+            ->assertSee('Number of strikes')
+            ->assertSee('Change-OI PCR and largest OI changes cover the selected strikes')
+            ->assertSee('RVOL at or above 1.5x')
+            ->assertSee('Auto-refresh every 30 sec')
+            ->assertSee('id="market-condition-decision"', false)
+            ->assertSee('id="market-condition-rvol"', false)
+            ->assertSee('id="market-condition-volume-pcr"', false)
+            ->assertSee('id="market-chain-rvol-chart"', false)
+            ->assertSee('Option-chain read · visible strikes only')
+            ->assertSee('Potential support · highest put OI')
+            ->assertSee('Max pain · full expiry chain')
+            ->assertSee('Change-OI PCR · visible strikes')
+            ->assertSee('Call change · prior snapshot')
+            ->assertSee('Load five-minute history')
+            ->assertSee('ATM implied-volatility history')
+            ->assertSee('Historical OI signal evaluation')
+            ->assertSee('Call change · 5m')
+            ->assertSee('Call volume Δ · 5m')
+            ->assertSee('Black–Scholes estimate')
+            ->assertSee('not predictions or trading advice');
     }
 
     public function test_dashboard_data_is_available_without_angel_one_credentials(): void
@@ -72,6 +102,17 @@ class PaperTradingDashboardTest extends TestCase
             ->assertJsonPath('alerts', [])
             ->assertJsonPath('trades', [])
             ->assertJsonPath('flip_events', []);
+    }
+
+    public function test_stock_screener_requires_angel_one_configuration(): void
+    {
+        $this->getJson('/dashboard/stock-screener?timeframe=daily&limit=20')
+            ->assertUnprocessable()
+            ->assertJsonPath('status', 'error');
+
+        $this->get('/dashboard/stock-screener.csv?timeframe=daily&limit=20')
+            ->assertUnprocessable()
+            ->assertJsonPath('status', 'error');
     }
 
     public function test_dashboard_data_includes_recorded_supertrend_flips(): void

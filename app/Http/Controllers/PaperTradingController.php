@@ -6,9 +6,12 @@ use App\Models\PaperAlert;
 use App\Models\PaperTrade;
 use App\Services\AngelOneClient;
 use App\Services\FiveMinuteCandleAggregator;
+use App\Services\StockScreener;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
+use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaperTradingController extends Controller
 {
@@ -46,6 +49,66 @@ class PaperTradingController extends Controller
                 ->groupBy('strategy')
                 ->get()
                 ->mapWithKeys(fn (PaperTrade $trade): array => [$trade->strategy => (float) $trade->realized_pnl]),
+        ]);
+    }
+
+    public function stockScreener(StockScreener $screener): JsonResponse
+    {
+        $timeframe = (string) request('timeframe', 'daily');
+        $limit = min(500, max(1, (int) request('limit', 100)));
+
+        try {
+            return response()->json($screener->scan($timeframe, $limit));
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'status' => 'error',
+                'timeframe' => $timeframe,
+                'scanned' => 0,
+                'matches' => [],
+                'errors' => 0,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function stockScreenerCsv(StockScreener $screener): JsonResponse|StreamedResponse
+    {
+        $timeframe = (string) request('timeframe', 'daily');
+        $limit = min(500, max(1, (int) request('limit', 100)));
+
+        try {
+            $result = $screener->scan($timeframe, $limit);
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->streamDownload(function () use ($result): void {
+            $handle = fopen('php://output', 'wb');
+
+            if ($handle === false) {
+                return;
+            }
+
+            fputcsv($handle, ['Symbol', 'Close', 'Momentum %', 'Volatility %', 'Volume Ratio', 'Supertrend', 'Score']);
+
+            foreach ($result['matches'] as $match) {
+                fputcsv($handle, [
+                    $match['symbol'],
+                    $match['close'],
+                    $match['momentum_pct'],
+                    $match['volatility_pct'],
+                    $match['volume_ratio'],
+                    $match['supertrend'],
+                    $match['score'],
+                ]);
+            }
+
+            fclose($handle);
+        }, "nse-stock-screener-{$timeframe}.csv", [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 }

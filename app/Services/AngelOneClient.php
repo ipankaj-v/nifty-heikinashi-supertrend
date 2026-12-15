@@ -63,7 +63,7 @@ class AngelOneClient
      */
     public function instruments(): array
     {
-        return Cache::remember('angelone.instrument-master.v2', now()->addHours(12), function (): array {
+        return Cache::store('file')->remember('angelone.instrument-master.v5', now()->addHours(12), function (): array {
             $path = tempnam(storage_path('app'), 'angelone-instruments-');
 
             if ($path === false) {
@@ -78,10 +78,10 @@ class AngelOneClient
                     ->get(config('angelone.instrument_master_url'));
                 $response->throw();
 
-                $instruments = $this->niftyInstrumentsFromFile($path);
+                $instruments = $this->instrumentsFromFile($path);
 
                 if ($instruments === []) {
-                    throw new RuntimeException('Angel One instrument master contained no NIFTY futures, options, or spot index.');
+                    throw new RuntimeException('Angel One instrument master contained no supported NSE instruments.');
                 }
 
                 return $instruments;
@@ -96,7 +96,7 @@ class AngelOneClient
     /**
      * @return list<array<string, mixed>>
      */
-    private function niftyInstrumentsFromFile(string $path): array
+    private function instrumentsFromFile(string $path): array
     {
         $stream = fopen($path, 'rb');
 
@@ -169,11 +169,20 @@ class AngelOneClient
                             $isNiftyDerivative = ($instrument['name'] ?? null) === 'NIFTY'
                                 && ($instrument['exch_seg'] ?? null) === 'NFO'
                                 && in_array($instrument['instrumenttype'] ?? null, ['FUTIDX', 'OPTIDX'], true);
+                            $isStockOption = ($instrument['exch_seg'] ?? null) === 'NFO'
+                                && ($instrument['instrumenttype'] ?? null) === 'OPTSTK'
+                                && filled($instrument['name'] ?? null)
+                                && filled($instrument['expiry'] ?? null)
+                                && filled($instrument['token'] ?? null);
                             $isNiftySpot = ($instrument['name'] ?? null) === 'NIFTY'
                                 && ($instrument['exch_seg'] ?? null) === 'NSE'
                                 && ($instrument['instrumenttype'] ?? null) === 'AMXIDX';
+                            $isNseEquity = ($instrument['exch_seg'] ?? null) === 'NSE'
+                                && ($instrument['instrumenttype'] ?? null) !== 'AMXIDX'
+                                && str_ends_with((string) ($instrument['symbol'] ?? ''), '-EQ')
+                                && filled($instrument['token'] ?? null);
 
-                            if ($isNiftyDerivative || $isNiftySpot) {
+                            if ($isNiftyDerivative || $isStockOption || $isNiftySpot || $isNseEquity) {
                                 $instruments[] = $instrument;
                             }
 
@@ -197,10 +206,10 @@ class AngelOneClient
     /**
      * @return list<array<int, string|int|float|null>>
      */
-    public function candles(string $token, string $from, string $to, string $interval = 'FIVE_MINUTE'): array
+    public function candles(string $token, string $from, string $to, string $interval = 'FIVE_MINUTE', string $exchange = 'NFO'): array
     {
         $data = $this->authenticatedPost('/rest/secure/angelbroking/historical/v1/getCandleData', [
-            'exchange' => 'NFO',
+            'exchange' => $exchange,
             'symboltoken' => $token,
             'interval' => $interval,
             'fromdate' => $from,
@@ -212,6 +221,80 @@ class AngelOneClient
         }
 
         return $data['data'];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function gainersLosers(string $datatype, string $expirytype = 'NEAR'): array
+    {
+        $response = $this->authenticatedPost('/rest/secure/angelbroking/marketData/v1/gainersLosers', [
+            'datatype' => $datatype,
+            'expirytype' => $expirytype,
+        ]);
+
+        if (! is_array($response['data'] ?? null)) {
+            throw new RuntimeException('Angel One did not return derivatives market movers.');
+        }
+
+        return $response['data'];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function putCallRatios(): array
+    {
+        $response = $this->authenticatedGet('/rest/secure/angelbroking/marketData/v1/putCallRatio');
+
+        if (! is_array($response['data'] ?? null)) {
+            throw new RuntimeException('Angel One did not return put-call ratios.');
+        }
+
+        return $response['data'];
+    }
+
+    /**
+     * @param  array<string, list<string>>  $exchangeTokens
+     * @return array{fetched: list<array<string, mixed>>, unfetched: list<array<string, mixed>>}
+     */
+    public function marketQuotes(array $exchangeTokens): array
+    {
+        $response = $this->authenticatedPost('/rest/secure/angelbroking/market/v1/quote/', [
+            'mode' => 'FULL',
+            'exchangeTokens' => $exchangeTokens,
+        ]);
+        $data = $response['data'] ?? null;
+
+        if (! is_array($data) || ! is_array($data['fetched'] ?? null)) {
+            throw new RuntimeException('Angel One did not return full market quotes.');
+        }
+
+        return [
+            'fetched' => $data['fetched'],
+            'unfetched' => is_array($data['unfetched'] ?? null) ? $data['unfetched'] : [],
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function openInterestHistory(string $token, string $from, string $to): array
+    {
+        $response = $this->authenticatedPost('/rest/secure/angelbroking/historical/v1/getOIData', [
+            'exchange' => 'NFO',
+            'symboltoken' => $token,
+            'interval' => 'ONE_MINUTE',
+            'fromdate' => $from,
+            'todate' => $to,
+        ]);
+        $data = $response['data'] ?? [];
+
+        if (! is_array($data)) {
+            throw new RuntimeException('Angel One returned invalid open-interest history.');
+        }
+
+        return $data;
     }
 
     public function ltp(string $exchange, string $symbol, string $token): float
@@ -230,20 +313,39 @@ class AngelOneClient
     }
 
     /**
-     * @param  array<string, string>  $payload
+     * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     private function authenticatedPost(string $path, array $payload): array
+    {
+        return $this->authenticatedRequest($path, $payload, 'POST');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authenticatedGet(string $path): array
+    {
+        return $this->authenticatedRequest($path, [], 'GET');
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function authenticatedRequest(string $path, array $payload, string $method): array
     {
         if (str_contains($path, '/historical/') && $this->isRateLimited()) {
             throw new RuntimeException('Angel One rate limit cooldown is active until '.$this->rateLimitRetryAt().'.');
         }
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $response = Http::withHeaders($this->headers($this->jwtToken()))
+            $request = Http::withHeaders($this->headers($this->jwtToken()))
                 ->acceptJson()
-                ->timeout(15)
-                ->post(config('angelone.base_url').$path, $payload);
+                ->timeout(15);
+            $response = $method === 'GET'
+                ? $request->get(config('angelone.base_url').$path)
+                : $request->post(config('angelone.base_url').$path, $payload);
 
             $body = $response->json();
 
@@ -279,7 +381,7 @@ class AngelOneClient
                 throw new RuntimeException('Angel One returned an invalid API response.');
             }
 
-            if (($body['status'] ?? false) === true && is_array($body['data'] ?? null)) {
+            if (($body['status'] ?? false) === true && array_key_exists('data', $body)) {
                 return $body;
             }
 

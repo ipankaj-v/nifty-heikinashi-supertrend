@@ -124,7 +124,7 @@ class AngelOneClientTest extends TestCase
         $this->assertSame(2, $candleCalls);
     }
 
-    public function test_it_streams_nifty_future_option_and_spot_index_instruments(): void
+    public function test_it_streams_nifty_and_stock_options_and_spot_index_instruments(): void
     {
         Cache::flush();
         Http::fake([
@@ -157,12 +157,62 @@ class AngelOneClientTest extends TestCase
                     'symbol' => 'Nifty 50',
                     'token' => '301',
                 ],
+                [
+                    'name' => 'RELIANCE',
+                    'exch_seg' => 'NFO',
+                    'instrumenttype' => 'OPTSTK',
+                    'expiry' => '26NOV2026',
+                    'symbol' => 'RELIANCE26NOV262900CE',
+                    'token' => '401',
+                ],
             ]),
         ]);
 
         $instruments = (new AngelOneClient)->instruments();
 
-        $this->assertSame(['101', '102', '301'], array_column($instruments, 'token'));
+        $this->assertSame(['101', '102', '301', '401'], array_column($instruments, 'token'));
+    }
+
+    public function test_it_caches_nse_equities_in_file_storage_without_including_non_equity_nse_symbols(): void
+    {
+        $cacheKey = 'angelone.instrument-master.v5';
+        Cache::store('file')->forget($cacheKey);
+        Http::preventStrayRequests();
+        Http::fake([
+            config('angelone.instrument_master_url') => Http::response([
+                [
+                    'name' => 'NIFTY',
+                    'exch_seg' => 'NFO',
+                    'instrumenttype' => 'FUTIDX',
+                    'symbol' => 'NIFTY-FUT',
+                    'token' => '101',
+                ],
+                [
+                    'name' => 'RELIANCE',
+                    'exch_seg' => 'NSE',
+                    'instrumenttype' => 'EQ',
+                    'symbol' => 'RELIANCE-EQ',
+                    'token' => '2885',
+                ],
+                [
+                    'name' => 'NIFTYBEES',
+                    'exch_seg' => 'NSE',
+                    'instrumenttype' => 'EQ',
+                    'symbol' => 'NIFTYBEES',
+                    'token' => '999',
+                ],
+            ]),
+        ]);
+
+        $client = new AngelOneClient;
+        $instruments = $client->instruments();
+        $client->instruments();
+
+        $this->assertSame(['101', '2885'], array_column($instruments, 'token'));
+        $this->assertSame(['101', '2885'], array_column(Cache::store('file')->get($cacheKey), 'token'));
+        Http::assertSentCount(1);
+
+        Cache::store('file')->forget($cacheKey);
     }
 
     public function test_it_does_not_retry_a_rate_limited_forbidden_candle_request(): void

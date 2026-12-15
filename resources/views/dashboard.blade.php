@@ -53,8 +53,11 @@
         .log-time{color:#77867d;min-width:70px;font-size:11px}
         .log-type{font-weight:700;min-width:52px}
         .log-desc{color:#405149;flex:1}
+        .market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}.market-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.market-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.market-stat{background:#f6faf7;border-radius:10px;padding:12px}.market-stat span{display:block;color:#77867d;font-size:11px}.market-stat strong{display:block;margin-top:6px;font-size:16px}.market-note{color:#77867d;font-size:12px;line-height:1.55;margin:9px 0 14px}
+        .option-chart{width:100%;height:220px;display:block}.option-chart text{font:11px Inter,ui-sans-serif,system-ui,sans-serif;fill:#77867d}.chart-legend{display:flex;gap:14px;flex-wrap:wrap;color:#718078;font-size:11px;margin-top:9px}.chart-key{display:inline-flex;align-items:center;gap:6px}.chart-swatch{width:10px;height:10px;border-radius:50%;display:inline-block}.buildup-label{display:inline-block;border-radius:999px;padding:4px 7px;background:#edf2ef;font-size:10px;font-weight:700;text-transform:capitalize}.buildup-label.long_buildup,.buildup-label.short_covering{background:#e4f4eb;color:#176348}.buildup-label.short_buildup,.buildup-label.long_unwinding{background:#fdf0ef;color:#a94440}.heat-positive{background:#e4f4eb}.heat-negative{background:#fdf0ef}.backtest-result{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}.backtest-result .market-stat{min-height:70px}
+        @media(max-width:900px){.market-grid{grid-template-columns:1fr}.market-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:900px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}
-        @media(max-width:560px){.shell{padding:18px 15px 34px}.topbar{align-items:flex-start}.top-actions{gap:8px;align-items:flex-end;flex-direction:column}.intro{margin-top:32px;align-items:flex-start;gap:15px;flex-direction:column}.intro h1{font-size:28px}.metrics{gap:9px}.card{padding:15px}.metric-value{font-size:19px}.setup ul,.strategy-sides{grid-template-columns:1fr}.dashboard-tabs{gap:0}.dashboard-tab{flex:1;padding:11px 6px;font-size:11px}}
+        @media(max-width:560px){.shell{padding:18px 15px 34px}.topbar{align-items:flex-start}.top-actions{gap:8px;align-items:flex-end;flex-direction:column}.intro{margin-top:32px;align-items:flex-start;gap:15px;flex-direction:column}.intro h1{font-size:28px}.metrics{gap:9px}.card{padding:15px}.metric-value{font-size:19px}.setup ul,.strategy-sides,.backtest-result{grid-template-columns:1fr 1fr}.dashboard-tabs{gap:0}.dashboard-tab{flex:1;padding:11px 6px;font-size:11px}}
     </style>
 </head>
 <body>
@@ -94,6 +97,9 @@
         <div class="dashboard-tabs" role="tablist" aria-label="Strategy dashboards">
             <button id="heikin-tab" class="dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="heikin-dashboard">5-minute Heikin Ashi</button>
             <button id="options-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="options-dashboard" tabindex="-1">1-minute ATM options</button>
+            <button id="screener-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="screener-dashboard" tabindex="-1">Stock screener</button>
+            <button id="market-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="market-dashboard" tabindex="-1">Market intelligence</button>
+            <button id="option-chain-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="option-chain-dashboard" tabindex="-1">Option chain</button>
         </div>
 
         <section id="heikin-dashboard" role="tabpanel" aria-labelledby="heikin-tab">
@@ -216,6 +222,211 @@
             </section>
         </section>
 
+        <section id="screener-dashboard" role="tabpanel" aria-labelledby="screener-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">NSE momentum radar</div>
+                    <h1>Volatile &amp; Momentum Stocks</h1>
+                    <p>All NSE equity symbols · ATR volatility · momentum · volume expansion · Supertrend</p>
+                </div>
+                <a id="stock-screener-csv" class="primary" href="/dashboard/stock-screener.csv?timeframe=daily&amp;limit=100">Download CSV</a>
+            </div>
+
+            <section class="card" style="margin-bottom:16px">
+                <div class="section-head">
+                    <h2>Stock screener results</h2>
+                    <span id="stock-screener-status">Select a timeframe and run the scan</span>
+                </div>
+                <div class="monitor-bar">
+                    <select id="stock-screener-timeframe" class="sound-toggle" aria-label="Screener timeframe">
+                        <option value="5-minute">5-minute</option>
+                        <option value="15-minute">15-minute</option>
+                        <option value="daily" selected>Daily</option>
+                    </select>
+                    <button id="stock-screener-run" class="monitor-btn on" type="button">Scan NSE stocks</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Symbol</th><th>Close</th><th>Momentum</th><th>Volatility</th><th>Volume ratio</th><th>Supertrend</th><th>Score</th></tr></thead>
+                        <tbody id="stock-screener-body"><tr><td class="empty-row" colspan="7">Run a scan to rank highly volatile and momentum stocks.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <section id="market-dashboard" role="tabpanel" aria-labelledby="market-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">NSE derivatives pulse</div>
+                    <h1>Market Intelligence</h1>
+                    <p>Near-expiry F&amp;O movers · provider put-call ratios</p>
+                </div>
+            </div>
+
+            <section class="card" style="margin-bottom:16px">
+                <div class="section-head"><h2>Top F&amp;O gainers and losers</h2><span>Near expiry · derivatives universe, not all NSE cash stocks</span></div>
+                <div class="market-controls">
+                    <button id="market-summary-refresh" class="monitor-btn on" type="button">Refresh market data</button>
+                    <span id="market-summary-status" class="position-detail">Open this tab to load current market data.</span>
+                </div>
+                <div class="market-grid">
+                    <article>
+                        <div class="section-head"><h2>Top gainers</h2><span>Percent change</span></div>
+                        <div class="table-wrap"><table><thead><tr><th>Contract</th><th>LTP</th><th>Change</th><th>OI</th><th>Change OI</th></tr></thead><tbody id="market-gainers-body"><tr><td class="empty-row" colspan="5">Market data not loaded.</td></tr></tbody></table></div>
+                    </article>
+                    <article>
+                        <div class="section-head"><h2>Top losers</h2><span>Percent change</span></div>
+                        <div class="table-wrap"><table><thead><tr><th>Contract</th><th>LTP</th><th>Change</th><th>OI</th><th>Change OI</th></tr></thead><tbody id="market-losers-body"><tr><td class="empty-row" colspan="5">Market data not loaded.</td></tr></tbody></table></div>
+                    </article>
+                </div>
+                <div class="section-head"><h2>Provider put-call ratio</h2><span>Aggregate ratio by underlying</span></div>
+                <div class="table-wrap"><table><thead><tr><th>Underlying</th><th>PCR</th></tr></thead><tbody id="market-pcr-body"><tr><td class="empty-row" colspan="2">Market data not loaded.</td></tr></tbody></table></div>
+            </section>
+        </section>
+
+        <section id="option-chain-dashboard" role="tabpanel" aria-labelledby="option-chain-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">NSE derivatives analysis</div>
+                    <h1>Option Chain</h1>
+                    <p>Choose an underlying, expiry, and strike window to inspect live quotes and OI.</p>
+                </div>
+            </div>
+            <section class="card">
+                <div class="section-head"><h2>Option chain</h2><span>Current quotes · change OI versus previous trading close</span></div>
+                <div class="market-controls">
+                    <label for="market-underlying" class="metric-label">Underlying</label>
+                    <select id="market-underlying" class="sound-toggle" aria-label="Option-chain underlying"><option value="NIFTY">NIFTY</option></select>
+                    <label for="market-expiry" class="metric-label">Expiry</label>
+                    <select id="market-expiry" class="sound-toggle" aria-label="Option-chain expiry" disabled><option value="">Select expiry</option></select>
+                    <label for="market-strike-count" class="metric-label">Number of strikes</label>
+                    <select id="market-strike-count" class="sound-toggle" aria-label="Option-chain strike count">
+                        <option value="5">5</option>
+                        <option value="11" selected>11</option>
+                        <option value="21">21</option>
+                    </select>
+                    <button id="market-chain-load" class="monitor-btn on" type="button">Load option chain</button>
+                    <label class="position-detail"><input id="market-chain-auto-refresh" type="checkbox" checked> Auto-refresh every 30 sec</label>
+                    <span id="market-chain-status" class="position-detail">Choose an underlying and expiry.</span>
+                </div>
+                <div class="market-controls">
+                    <label for="market-history-days" class="metric-label">History</label>
+                    <select id="market-history-days" class="sound-toggle" aria-label="Option-chain history period">
+                        <option value="1" selected>Today</option>
+                        <option value="7">7 days</option>
+                        <option value="30">30 days</option>
+                    </select>
+                    <button id="market-history-load" class="monitor-btn off" type="button">Load five-minute history</button>
+                    <span id="market-history-status" class="position-detail">Samples are recorded while this tab remains open and auto-refresh is enabled.</span>
+                </div>
+                <div id="market-chain-stats" class="market-stat-grid" hidden>
+                    <div class="market-stat"><span>Spot price</span><strong id="market-chain-spot">—</strong></div>
+                    <div class="market-stat"><span>Spot change</span><strong id="market-chain-spot-change">—</strong></div>
+                    <div class="market-stat"><span>PCR · visible strikes</span><strong id="market-chain-pcr">—</strong></div>
+                    <div class="market-stat"><span>Change-OI PCR · visible strikes</span><strong id="market-chain-change-pcr">—</strong></div>
+                    <div class="market-stat"><span>Call OI · visible strikes</span><strong id="market-chain-call-oi">—</strong></div>
+                    <div class="market-stat"><span>Put OI · visible strikes</span><strong id="market-chain-put-oi">—</strong></div>
+                    <div class="market-stat"><span id="market-chain-call-change-label">Call OI change</span><strong id="market-chain-call-change">—</strong></div>
+                    <div class="market-stat"><span id="market-chain-put-change-label">Put OI change</span><strong id="market-chain-put-change">—</strong></div>
+                    <div class="market-stat"><span>Potential support · highest put OI</span><strong id="market-chain-support">—</strong></div>
+                    <div class="market-stat"><span>Potential resistance · highest call OI</span><strong id="market-chain-resistance">—</strong></div>
+                    <div class="market-stat"><span>Max pain · full expiry chain</span><strong id="market-chain-max-pain">—</strong></div>
+                    <div class="market-stat"><span>Current OI quote coverage</span><strong id="market-chain-oi-coverage">—</strong></div>
+                    <div class="market-stat"><span>Largest call addition · visible strikes</span><strong id="market-chain-call-addition">—</strong></div>
+                    <div class="market-stat"><span>Largest call unwinding · visible strikes</span><strong id="market-chain-call-unwinding">—</strong></div>
+                    <div class="market-stat"><span>Largest put addition · visible strikes</span><strong id="market-chain-put-addition">—</strong></div>
+                    <div class="market-stat"><span>Largest put unwinding · visible strikes</span><strong id="market-chain-put-unwinding">—</strong></div>
+                    <div class="market-stat" style="grid-column:1/-1"><span>Option-chain read · visible strikes only</span><strong id="market-chain-read">—</strong></div>
+                    <div class="market-stat"><span>Five-minute bias · price/OI buildup</span><strong id="market-chain-short-bias">—</strong></div>
+                    <div class="market-stat"><span>Market state · five-minute</span><strong id="market-chain-market-state">—</strong></div>
+                    <div class="market-stat"><span>Five-minute CE / PE OI change</span><strong id="market-chain-five-minute-oi">—</strong></div>
+                    <div class="market-stat"><span>ATM ± 5 strikes IV · estimated</span><strong id="market-chain-iv">—</strong></div>
+                    <div class="market-stat"><span>Expiry-chain traded volume</span><strong id="market-chain-volume">—</strong></div>
+                    <div class="market-stat"><span>Breakout confirmation</span><strong id="market-chain-breakout">—</strong></div>
+                    <div class="market-stat"><span>Support / resistance shift</span><strong id="market-chain-level-shift">—</strong></div>
+                    <div class="market-stat" style="grid-column:1/-1"><span>Five-minute CE / PE buildup classifications</span><strong id="market-chain-buildup">—</strong></div>
+                    <div class="market-stat" style="grid-column:1/-1"><span>Combined price + volume + option-chain decision</span><strong id="market-condition-decision">NO TRADE</strong></div>
+                    <div class="market-stat" style="grid-column:1/-1"><span>Market interpretation</span><strong id="market-condition-summary">Waiting for completed futures candles and comparable-session volume.</strong></div>
+                    <div class="market-stat"><span>Price structure · 5m futures</span><strong id="market-condition-structure">—</strong></div>
+                    <div class="market-stat"><span>Futures VWAP position</span><strong id="market-condition-vwap">—</strong></div>
+                    <div class="market-stat"><span>Underlying 5m RVOL · same time</span><strong id="market-condition-rvol">—</strong></div>
+                    <div class="market-stat"><span>Futures buildup · price + OI</span><strong id="market-condition-futures-buildup">—</strong></div>
+                    <div class="market-stat"><span>Underlying completed-candle volume</span><strong id="market-condition-underlying-volume">—</strong></div>
+                    <div class="market-stat"><span>Option interval volume · CE / PE</span><strong id="market-condition-option-volume">—</strong></div>
+                    <div class="market-stat"><span>Option RVOL · comparable intervals</span><strong id="market-condition-option-rvol">—</strong></div>
+                    <div class="market-stat"><span>Option interval volume PCR · 5m</span><strong id="market-condition-volume-pcr">—</strong></div>
+                    <div class="market-stat"><span>Option volume imbalance · CE - PE</span><strong id="market-condition-volume-imbalance">—</strong></div>
+                    <div class="market-stat"><span>Completed-candle breakout check</span><strong id="market-condition-breakout">—</strong></div>
+                </div>
+                <p class="market-note">Combined market conditions use the nearest listed futures contract, completed five-minute candles, futures VWAP, and same-time-of-day futures volume from prior sessions. RVOL at or above 1.5x is treated as strong and at or above 1.0x as active; at least three comparable sessions are required. The decision stays NO TRADE when required price, volume, VWAP, or option-position evidence is missing or conflicts. Option volume PCR is based on five-minute interval volume and is not directional on its own. Option-writing and buildup labels are positioning clues, not proof of trader intent. IV is a Black–Scholes estimate (6% risk-free rate, no dividends) if Angel One does not provide it. Backtest results evaluate recorded signals against later spot movement, not simulated trades or P&L. These are estimates, not predictions or trading advice.</p>
+                <p class="market-note">The “prior snapshot” table columns compare against the previous 30-second quote refresh; the separate “5m” columns compare persisted five-minute samples. Samples are recorded only during configured NSE weekdays and market hours. Change-OI PCR and largest OI changes cover the selected strikes.</p>
+                <div class="market-grid">
+                    <article class="card">
+                        <div class="section-head"><h2>Five-minute spot history</h2><span>Underlying price</span></div>
+                        <svg id="market-chain-spot-chart" class="option-chart" viewBox="0 0 760 220" role="img" aria-label="Five-minute underlying spot history"></svg>
+                        <div id="market-chain-spot-legend" class="chart-legend"></div>
+                    </article>
+                    <article class="card">
+                        <div class="section-head"><h2>Futures RVOL history</h2><span>Same-time-of-day comparison</span></div>
+                        <svg id="market-chain-rvol-chart" class="option-chart" viewBox="0 0 760 220" role="img" aria-label="Five-minute futures relative volume history"></svg>
+                        <div id="market-chain-rvol-legend" class="chart-legend"></div>
+                    </article>
+                    <article class="card">
+                        <div class="section-head"><h2>Full expiry PCR history</h2><span>Put OI / call OI</span></div>
+                        <svg id="market-chain-pcr-chart" class="option-chart" viewBox="0 0 760 220" role="img" aria-label="Five-minute put-call ratio history"></svg>
+                        <div id="market-chain-pcr-legend" class="chart-legend"></div>
+                    </article>
+                    <article class="card">
+                        <div class="section-head"><h2>ATM implied-volatility history</h2><span>Estimated annualized IV</span></div>
+                        <svg id="market-chain-iv-chart" class="option-chart" viewBox="0 0 760 220" role="img" aria-label="Five-minute implied-volatility history"></svg>
+                        <div id="market-chain-iv-legend" class="chart-legend"></div>
+                    </article>
+                    <article class="card" style="grid-column:1/-1">
+                        <div class="section-head"><h2>Call / put open-interest history</h2><span>Full listed expiry</span></div>
+                        <svg id="market-chain-oi-chart" class="option-chart" viewBox="0 0 760 220" role="img" aria-label="Five-minute call and put open-interest history"></svg>
+                        <div id="market-chain-oi-legend" class="chart-legend"></div>
+                    </article>
+                    <article class="card" style="grid-column:1/-1">
+                        <div class="section-head"><h2>Call / put traded-volume history</h2><span>Cumulative expiry-chain volume</span></div>
+                        <svg id="market-chain-volume-chart" class="option-chart" viewBox="0 0 760 220" role="img" aria-label="Five-minute call and put traded volume history"></svg>
+                        <div id="market-chain-volume-legend" class="chart-legend"></div>
+                    </article>
+                </div>
+                <div class="table-wrap">
+                    <table><thead><tr><th>Call LTP</th><th>Call OI</th><th>Call change · prior close</th><th>Call change · prior snapshot</th><th>Call change · 5m</th><th>Call premium Δ · 5m</th><th>Call volume Δ · 5m</th><th>Call IV</th><th>Call buildup</th><th>Strike</th><th>Put LTP</th><th>Put OI</th><th>Put change · prior close</th><th>Put change · prior snapshot</th><th>Put change · 5m</th><th>Put premium Δ · 5m</th><th>Put volume Δ · 5m</th><th>Put IV</th><th>Put buildup</th></tr></thead>
+                        <tbody id="market-chain-body"><tr><td class="empty-row" colspan="19">Load an option chain to see OI, max pain, and strike analysis.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="card" style="margin-top:16px">
+                <div class="section-head"><h2>Historical OI signal evaluation</h2><span>Recorded snapshots only · no trade simulation</span></div>
+                <div class="market-controls">
+                    <label for="market-backtest-days" class="metric-label">Lookback</label>
+                    <select id="market-backtest-days" class="sound-toggle" aria-label="Backtest lookback">
+                        <option value="1">1 day</option>
+                        <option value="7" selected>7 days</option>
+                        <option value="30">30 days</option>
+                        <option value="90">90 days</option>
+                    </select>
+                    <label for="market-backtest-horizon" class="metric-label">Outcome horizon</label>
+                    <select id="market-backtest-horizon" class="sound-toggle" aria-label="Backtest outcome horizon">
+                        <option value="5">5 minutes</option>
+                        <option value="15" selected>15 minutes</option>
+                        <option value="30">30 minutes</option>
+                    </select>
+                    <button id="market-backtest-run" class="monitor-btn on" type="button">Evaluate saved signals</button>
+                    <span id="market-backtest-status" class="position-detail">Evaluation is unavailable until directional snapshots and later spot samples have been recorded.</span>
+                </div>
+                <div id="market-backtest-results" class="backtest-result" hidden>
+                    <div class="market-stat"><span>Directional signals</span><strong id="market-backtest-signals">—</strong></div>
+                    <div class="market-stat"><span>Evaluated / skipped</span><strong id="market-backtest-evaluated">—</strong></div>
+                    <div class="market-stat"><span>Same-direction outcomes</span><strong id="market-backtest-accuracy">—</strong></div>
+                    <div class="market-stat"><span>Average later spot change</span><strong id="market-backtest-average">—</strong></div>
+                    <div class="market-stat"><span>Later up / down / flat</span><strong id="market-backtest-outcomes">—</strong></div>
+                </div>
+            </section>
+        </section>
+
         <p class="bottom-note">Market-data powered by Angel One SmartAPI. This app records simulated positions only and never submits orders.</p>
     </main>
 </div>
@@ -269,6 +480,21 @@
             button: document.getElementById('options-tab'),
             panel: document.getElementById('options-dashboard'),
         },
+        {
+            name: 'screener',
+            button: document.getElementById('screener-tab'),
+            panel: document.getElementById('screener-dashboard'),
+        },
+        {
+            name: 'market',
+            button: document.getElementById('market-tab'),
+            panel: document.getElementById('market-dashboard'),
+        },
+        {
+            name: 'option-chain',
+            button: document.getElementById('option-chain-tab'),
+            panel: document.getElementById('option-chain-dashboard'),
+        },
     ];
 
     function selectDashboard(name) {
@@ -283,7 +509,11 @@
     }
 
     dashboardTabs.forEach((tab, index) => {
-        tab.button.addEventListener('click', () => selectDashboard(tab.name));
+        tab.button.addEventListener('click', () => {
+            selectDashboard(tab.name);
+            if (tab.name === 'market') initializeMarketDashboard();
+            if (tab.name === 'option-chain') initializeOptionChainDashboard();
+        });
         tab.button.addEventListener('keydown', (event) => {
             if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
 
@@ -293,8 +523,572 @@
                 : (index - 1 + dashboardTabs.length) % dashboardTabs.length;
             const nextTab = dashboardTabs[nextIndex];
             selectDashboard(nextTab.name);
+            if (nextTab.name === 'market') initializeMarketDashboard();
+            if (nextTab.name === 'option-chain') initializeOptionChainDashboard();
             nextTab.button.focus();
         });
+    });
+
+    const screenerTimeframe = document.getElementById('stock-screener-timeframe');
+    const screenerRun = document.getElementById('stock-screener-run');
+    const screenerCsv = document.getElementById('stock-screener-csv');
+    let marketDashboardInitialized = false;
+    let optionChainDashboardInitialized = false;
+    let optionChainRefreshTimer = null;
+    let lastOptionChainSelection = null;
+
+    function updateScreenerCsvLink() {
+        screenerCsv.href = `/dashboard/stock-screener.csv?timeframe=${encodeURIComponent(screenerTimeframe.value)}&limit=100`;
+    }
+
+    async function runStockScreener() {
+        updateScreenerCsvLink();
+        screenerRun.disabled = true;
+        screenerRun.textContent = 'Scanning NSE stocks...';
+        document.getElementById('stock-screener-status').textContent = 'Loading all NSE equity instruments and candle history';
+        document.getElementById('stock-screener-body').innerHTML = '<tr><td class="empty-row" colspan="7">Scanning. This may take several minutes.</td></tr>';
+
+        try {
+            const response = await fetch(`/dashboard/stock-screener?timeframe=${encodeURIComponent(screenerTimeframe.value)}&limit=100`);
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || 'Unable to run the stock screener.');
+            }
+
+            document.getElementById('stock-screener-status').textContent =
+                `${data.scanned} stocks scanned · ${data.matches.length} momentum matches · ${data.errors} data errors${data.status === 'rate_limited' ? ' · API rate limit reached' : ''}`;
+            document.getElementById('stock-screener-body').innerHTML = data.matches.length
+                ? data.matches.map((stock) => `<tr>
+                    <td><strong>${escapeHtml(stock.symbol)}</strong></td>
+                    <td>${escapeHtml(money(stock.close))}</td>
+                    <td class="${Number(stock.momentum_pct) >= 0 ? 'positive' : 'negative'}">${Number(stock.momentum_pct).toFixed(2)}%</td>
+                    <td>${Number(stock.volatility_pct).toFixed(2)}%</td>
+                    <td>${Number(stock.volume_ratio).toFixed(2)}x</td>
+                    <td class="${stock.supertrend === 'bullish' ? 'positive' : stock.supertrend === 'bearish' ? 'negative' : 'muted'}">${escapeHtml(stock.supertrend.toUpperCase())}</td>
+                    <td><strong>${Number(stock.score).toFixed(2)}</strong></td>
+                </tr>`).join('')
+                : '<tr><td class="empty-row" colspan="7">No stocks met the volatility and momentum thresholds.</td></tr>';
+        } catch (error) {
+            document.getElementById('stock-screener-status').textContent = 'Scan failed';
+            document.getElementById('stock-screener-body').innerHTML = `<tr><td class="empty-row" colspan="7">${escapeHtml(error.message)}</td></tr>`;
+        } finally {
+            screenerRun.disabled = false;
+            screenerRun.textContent = 'Scan NSE stocks';
+        }
+    }
+
+    screenerTimeframe.addEventListener('change', updateScreenerCsvLink);
+    screenerRun.addEventListener('click', runStockScreener);
+
+    function formatOi(value) {
+        return value === null || value === undefined || !Number.isFinite(Number(value))
+            ? '—'
+            : Number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    }
+
+    function formatOiChange(value) {
+        const formatted = formatOi(value);
+        return formatted !== '—' && Number(value) > 0 ? `+${formatted}` : formatted;
+    }
+
+    function renderOptionChart(chartId, legendId, snapshots, series) {
+        const svg = document.getElementById(chartId);
+        const legend = document.getElementById(legendId);
+        const width = 760;
+        const height = 220;
+        const padding = { top: 12, right: 18, bottom: 34, left: 62 };
+        const plotWidth = width - padding.left - padding.right;
+        const plotHeight = height - padding.top - padding.bottom;
+        const chartValue = (snapshot, key) => snapshot[key] === null || snapshot[key] === undefined
+            ? null
+            : Number(snapshot[key]);
+        const values = series.flatMap((item) => snapshots
+            .map((snapshot) => chartValue(snapshot, item.key))
+            .filter((value) => value !== null && Number.isFinite(value)));
+
+        legend.innerHTML = series.map((item) => `<span class="chart-key"><i class="chart-swatch" style="background:${item.color}"></i>${escapeHtml(item.label)}</span>`).join('');
+
+        if (!snapshots.length || !values.length) {
+            svg.innerHTML = '<text x="380" y="110" text-anchor="middle">No five-minute samples yet. Keep this tab open during market hours.</text>';
+            return;
+        }
+
+        let minimum = Math.min(...values);
+        let maximum = Math.max(...values);
+
+        if (minimum === maximum) {
+            const paddingValue = Math.abs(minimum) * 0.05 || 1;
+            minimum -= paddingValue;
+            maximum += paddingValue;
+        }
+
+        const xPosition = (index) => padding.left + (snapshots.length === 1 ? plotWidth / 2 : (index / (snapshots.length - 1)) * plotWidth);
+        const yPosition = (value) => padding.top + ((maximum - value) / (maximum - minimum)) * plotHeight;
+        const grid = [0, 1, 2, 3].map((step) => {
+            const y = padding.top + (plotHeight / 3) * step;
+            const value = maximum - ((maximum - minimum) / 3) * step;
+            return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" stroke="#e8eeea"/><text x="${padding.left - 8}" y="${y + 4}" text-anchor="end">${escapeHtml(value.toLocaleString('en-IN', { maximumFractionDigits: 2 }))}</text>`;
+        }).join('');
+        const paths = series.map((item) => {
+            const points = snapshots.map((snapshot, index) => {
+                const value = chartValue(snapshot, item.key);
+                return value !== null && Number.isFinite(value) ? `${xPosition(index)},${yPosition(value)}` : null;
+            }).filter(Boolean);
+
+            return points.length > 1
+                ? `<polyline points="${points.join(' ')}" fill="none" stroke="${item.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`
+                : '';
+        }).join('');
+        const labelIndexes = [...new Set([0, Math.floor((snapshots.length - 1) / 2), snapshots.length - 1])];
+        const labels = labelIndexes.map((index) => {
+            const timestamp = new Date(snapshots[index].sampled_at);
+            const label = Number.isNaN(timestamp.getTime())
+                ? ''
+                : timestamp.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            return `<text x="${xPosition(index)}" y="${height - 8}" text-anchor="middle">${escapeHtml(label)}</text>`;
+        }).join('');
+
+        svg.innerHTML = `${grid}${paths}${labels}`;
+    }
+
+    function formatDirection(value) {
+        return String(value || '—').replaceAll('_', ' ').toUpperCase();
+    }
+
+    async function loadOptionHistory() {
+        const status = document.getElementById('market-history-status');
+        const underlying = document.getElementById('market-underlying').value;
+        const expiry = document.getElementById('market-expiry').value;
+
+        if (!underlying || !expiry) return;
+
+        status.textContent = 'Loading saved five-minute samples...';
+
+        try {
+            const days = document.getElementById('market-history-days').value;
+            const query = new URLSearchParams({ underlying, expiry, days });
+            const response = await fetch(`{{ route('market-intelligence.option-chain.history') }}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await response.json();
+
+            if (!response.ok) throw new Error(data.message || 'Unable to load saved option-chain history.');
+
+            const snapshots = data.snapshots || [];
+            renderOptionChart('market-chain-spot-chart', 'market-chain-spot-legend', snapshots, [
+                { key: 'spot', label: 'Spot', color: '#176348' },
+                { key: 'underlying_close', label: 'Futures close', color: '#2878b5' },
+                { key: 'underlying_vwap', label: 'Futures VWAP', color: '#8a5bb5' },
+            ]);
+            renderOptionChart('market-chain-rvol-chart', 'market-chain-rvol-legend', snapshots, [
+                { key: 'underlying_rvol', label: 'Futures RVOL', color: '#d38a26' },
+            ]);
+            renderOptionChart('market-chain-pcr-chart', 'market-chain-pcr-legend', snapshots, [
+                { key: 'pcr', label: 'PCR', color: '#2878b5' },
+            ]);
+            renderOptionChart('market-chain-iv-chart', 'market-chain-iv-legend', snapshots, [
+                { key: 'average_atm_iv', label: 'Estimated IV %', color: '#8a5bb5' },
+            ]);
+            renderOptionChart('market-chain-oi-chart', 'market-chain-oi-legend', snapshots, [
+                { key: 'call_oi', label: 'Call OI', color: '#bf514d' },
+                { key: 'put_oi', label: 'Put OI', color: '#23966a' },
+            ]);
+            renderOptionChart('market-chain-volume-chart', 'market-chain-volume-legend', snapshots, [
+                { key: 'call_volume', label: 'Call volume', color: '#bf514d' },
+                { key: 'put_volume', label: 'Put volume', color: '#23966a' },
+            ]);
+            status.textContent = snapshots.length
+                ? `${snapshots.length} five-minute snapshots · data is available only while the option-chain tab was being polled.`
+                : 'No saved samples for this period. Keep the option-chain tab open during market hours.';
+        } catch (error) {
+            status.textContent = error.message;
+        }
+    }
+
+    async function runOptionChainBacktest() {
+        const button = document.getElementById('market-backtest-run');
+        const status = document.getElementById('market-backtest-status');
+        const underlying = document.getElementById('market-underlying').value;
+        const expiry = document.getElementById('market-expiry').value;
+
+        if (!underlying || !expiry) {
+            status.textContent = 'Choose an underlying and expiry first.';
+            return;
+        }
+
+        button.disabled = true;
+        status.textContent = 'Evaluating recorded directional reads against later spot samples...';
+
+        try {
+            const query = new URLSearchParams({
+                underlying,
+                expiry,
+                days: document.getElementById('market-backtest-days').value,
+                horizon_minutes: document.getElementById('market-backtest-horizon').value,
+            });
+            const response = await fetch(`{{ route('market-intelligence.option-chain.backtest') }}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) throw new Error(result.message || 'Unable to evaluate saved option-chain signals.');
+
+            document.getElementById('market-backtest-results').hidden = false;
+            document.getElementById('market-backtest-signals').textContent = formatOi(result.signals);
+            document.getElementById('market-backtest-evaluated').textContent = `${formatOi(result.evaluated)} / ${formatOi(result.skipped)}`;
+            document.getElementById('market-backtest-accuracy').textContent = result.accuracy_percent === null
+                ? '—'
+                : `${Number(result.accuracy_percent).toFixed(1)}%`;
+            document.getElementById('market-backtest-average').textContent = result.average_spot_change_percent === null
+                ? '—'
+                : `${Number(result.average_spot_change_percent) > 0 ? '+' : ''}${Number(result.average_spot_change_percent).toFixed(3)}%`;
+            document.getElementById('market-backtest-outcomes').textContent =
+                `${formatOi(result.outcomes.up)} / ${formatOi(result.outcomes.down)} / ${formatOi(result.outcomes.flat)}`;
+            status.textContent = result.evaluated
+                ? `${result.days}-day lookback · ${result.horizon_minutes}-minute horizon · same-direction outcomes only; not a trade simulation.`
+                : 'No directional snapshots have enough later data for this evaluation window.';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function renderMarketMovers(elementId, records) {
+        const body = document.getElementById(elementId);
+        body.innerHTML = records.length
+            ? records.slice(0, 10).map((record) => {
+                const changePercent = record.change_pct;
+                const directionClass = Number(changePercent) > 0 ? 'positive' : Number(changePercent) < 0 ? 'negative' : 'muted';
+                const changePercentText = changePercent === null ? '—' : `${Number(changePercent).toFixed(2)}%`;
+
+                return `<tr>
+                    <td><strong>${escapeHtml(record.symbol)}</strong></td>
+                    <td>${escapeHtml(record.ltp === null ? '—' : money(record.ltp))}</td>
+                    <td class="${directionClass}">${escapeHtml(changePercentText)}</td>
+                    <td>${escapeHtml(formatOi(record.oi))}</td>
+                    <td class="${Number(record.change_oi) > 0 ? 'positive' : Number(record.change_oi) < 0 ? 'negative' : 'muted'}">${escapeHtml(formatOiChange(record.change_oi))}</td>
+                </tr>`;
+            }).join('')
+            : '<tr><td class="empty-row" colspan="5">No derivatives data returned.</td></tr>';
+    }
+
+    async function loadMarketSummary() {
+        const button = document.getElementById('market-summary-refresh');
+        const status = document.getElementById('market-summary-status');
+        button.disabled = true;
+        status.textContent = 'Loading near-expiry derivatives movers and aggregate PCR...';
+
+        try {
+            const response = await fetch('{{ route('market-intelligence.summary') }}', {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await response.json();
+
+            if (!response.ok) throw new Error(data.message || 'Unable to load market data.');
+
+            renderMarketMovers('market-gainers-body', data.gainers || []);
+            renderMarketMovers('market-losers-body', data.losers || []);
+            document.getElementById('market-pcr-body').innerHTML = data.pcr && data.pcr.length
+                ? data.pcr.map((ratio) => `<tr><td><strong>${escapeHtml(ratio.underlying)}</strong></td><td>${Number(ratio.pcr).toFixed(3)}</td></tr>`).join('')
+                : '<tr><td class="empty-row" colspan="2">No aggregate PCR values returned.</td></tr>';
+            status.textContent = `Loaded ${Math.min((data.gainers || []).length, 10)} gainers, ${Math.min((data.losers || []).length, 10)} losers and ${data.pcr?.length || 0} underlying PCR values.`;
+        } catch (error) {
+            status.textContent = error.message;
+            document.getElementById('market-gainers-body').innerHTML = `<tr><td class="empty-row" colspan="5">${escapeHtml(error.message)}</td></tr>`;
+            document.getElementById('market-losers-body').innerHTML = `<tr><td class="empty-row" colspan="5">${escapeHtml(error.message)}</td></tr>`;
+            document.getElementById('market-pcr-body').innerHTML = `<tr><td class="empty-row" colspan="2">${escapeHtml(error.message)}</td></tr>`;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function loadOptionMetadata() {
+        const underlyingSelect = document.getElementById('market-underlying');
+        const expirySelect = document.getElementById('market-expiry');
+        const status = document.getElementById('market-chain-status');
+        const selectedUnderlying = underlyingSelect.value || 'NIFTY';
+        expirySelect.disabled = true;
+        status.textContent = 'Loading listed underlyings and expiries...';
+
+        try {
+            const response = await fetch(`{{ route('market-intelligence.options') }}?underlying=${encodeURIComponent(selectedUnderlying)}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await response.json();
+
+            if (!response.ok) throw new Error(data.message || 'Unable to load option expiries.');
+
+            underlyingSelect.replaceChildren(...data.underlyings.map((underlying) => {
+                const option = document.createElement('option');
+                option.value = underlying;
+                option.textContent = underlying;
+                return option;
+            }));
+            underlyingSelect.value = selectedUnderlying;
+            expirySelect.replaceChildren();
+
+            for (const expiry of data.expiries) {
+                const option = document.createElement('option');
+                option.value = expiry;
+                option.textContent = expiry;
+                expirySelect.append(option);
+            }
+
+            expirySelect.disabled = data.expiries.length === 0;
+            status.textContent = data.expiries.length
+                ? `Select an expiry and number of strikes, then load the chain.`
+                : 'No unexpired contracts are listed for this underlying.';
+        } catch (error) {
+            status.textContent = error.message;
+            expirySelect.replaceChildren(new Option('Expiry unavailable', ''));
+        }
+    }
+
+    async function loadOptionChain() {
+        const button = document.getElementById('market-chain-load');
+        const status = document.getElementById('market-chain-status');
+        const underlying = document.getElementById('market-underlying').value;
+        const expiry = document.getElementById('market-expiry').value;
+        const strikeCount = document.getElementById('market-strike-count').value;
+        const stats = document.getElementById('market-chain-stats');
+        const selection = `${underlying}|${expiry}|${strikeCount}`;
+
+        if (button.disabled) return;
+
+        if (!underlying || !expiry) {
+            status.textContent = 'Choose a listed underlying and expiry first.';
+            return;
+        }
+
+        button.disabled = true;
+        const hasExistingChain = !stats.hidden && lastOptionChainSelection === selection;
+        status.textContent = hasExistingChain ? 'Refreshing option-chain quotes...' : 'Fetching quotes and previous-close OI. First load may take several seconds.';
+
+        if (!hasExistingChain) {
+            stats.hidden = true;
+            document.getElementById('market-chain-body').innerHTML = '<tr><td class="empty-row" colspan="19">Loading option-chain quotes and OI history...</td></tr>';
+        }
+
+        try {
+            const query = new URLSearchParams({ underlying, expiry, strike_count: strikeCount });
+            const response = await fetch(`{{ route('market-intelligence.option-chain') }}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await response.json();
+
+            if (!response.ok) throw new Error(data.message || 'Unable to load the option chain.');
+
+            stats.hidden = false;
+            document.getElementById('market-chain-spot').textContent = money(data.spot);
+            const spotChange = data.spot_change;
+            const spotChangeElement = document.getElementById('market-chain-spot-change');
+            spotChangeElement.textContent = spotChange === null ? '—' : `${Number(spotChange) > 0 ? '+' : ''}${money(spotChange)}`;
+            spotChangeElement.className = Number(spotChange) > 0 ? 'positive' : Number(spotChange) < 0 ? 'negative' : '';
+            document.getElementById('market-chain-pcr').textContent = data.pcr_visible_strikes === null
+                ? '—'
+                : Number(data.pcr_visible_strikes).toFixed(3);
+            document.getElementById('market-chain-change-pcr').textContent = data.change_oi_pcr === null
+                ? '—'
+                : Number(data.change_oi_pcr).toFixed(3);
+            document.getElementById('market-chain-call-oi').textContent = formatOi(data.calls_oi_visible_strikes);
+            document.getElementById('market-chain-put-oi').textContent = formatOi(data.puts_oi_visible_strikes);
+            document.getElementById('market-chain-call-change').textContent = formatOiChange(data.calls_change_oi_visible_strikes);
+            document.getElementById('market-chain-put-change').textContent = formatOiChange(data.puts_change_oi_visible_strikes);
+            const formatOiLevel = (level) => level === null ? '—' : `${formatOi(level.strike)} · ${formatOi(level.oi)} OI`;
+            const formatOiMover = (mover) => mover === null ? '—' : `${formatOi(mover.strike)} · ${formatOiChange(mover.change_oi)}`;
+            document.getElementById('market-chain-support').textContent = formatOiLevel(data.support_level);
+            document.getElementById('market-chain-resistance').textContent = formatOiLevel(data.resistance_level);
+            document.getElementById('market-chain-max-pain').textContent =
+                data.max_pain_strike === null ? '—' : formatOi(data.max_pain_strike);
+            document.getElementById('market-chain-oi-coverage').textContent =
+                `${data.oi_quote_coverage.available_contracts}/${data.oi_quote_coverage.total_contracts} contracts`;
+            document.getElementById('market-chain-call-addition').textContent = formatOiMover(data.oi_change_movers.calls.addition);
+            document.getElementById('market-chain-call-unwinding').textContent = formatOiMover(data.oi_change_movers.calls.unwinding);
+            document.getElementById('market-chain-put-addition').textContent = formatOiMover(data.oi_change_movers.puts.addition);
+            document.getElementById('market-chain-put-unwinding').textContent = formatOiMover(data.oi_change_movers.puts.unwinding);
+            document.getElementById('market-chain-call-change-label').textContent =
+                `Call OI change · ${data.oi_change_coverage.calls}/${data.oi_change_coverage.call_contracts} baselines`;
+            document.getElementById('market-chain-put-change-label').textContent =
+                `Put OI change · ${data.oi_change_coverage.puts}/${data.oi_change_coverage.put_contracts} baselines`;
+            document.getElementById('market-chain-read').textContent = data.market_read;
+            document.getElementById('market-chain-short-bias').textContent = formatDirection(data.short_term_bias);
+            document.getElementById('market-chain-market-state').textContent = formatDirection(data.market_state);
+            document.getElementById('market-chain-five-minute-oi').textContent =
+                data.five_minute_change_oi.calls === null || data.five_minute_change_oi.puts === null
+                    ? '—'
+                    : `${formatOiChange(data.five_minute_change_oi.calls)} / ${formatOiChange(data.five_minute_change_oi.puts)}`;
+            const impliedVolatility = data.implied_volatility.average_atm_percent;
+            const impliedVolatilityChange = data.implied_volatility.change_points;
+            document.getElementById('market-chain-iv').textContent = impliedVolatility === null
+                ? '—'
+                : `${Number(impliedVolatility).toFixed(2)}%${impliedVolatilityChange === null ? '' : ` · ${Number(impliedVolatilityChange) > 0 ? '+' : ''}${Number(impliedVolatilityChange).toFixed(2)} pt`}`;
+            const totalVolume = data.volume_analysis.calls === null || data.volume_analysis.puts === null
+                ? null
+                : data.volume_analysis.calls + data.volume_analysis.puts;
+            document.getElementById('market-chain-volume').textContent = totalVolume === null
+                ? '—'
+                : `${formatOi(totalVolume)}${data.volume_analysis.change === null ? '' : ` · +${formatOi(data.volume_analysis.change)} / 5m`}`;
+            document.getElementById('market-chain-breakout').textContent =
+                `${formatDirection(data.breakout_confirmation.status)}${data.breakout_confirmation.level === null ? '' : ` · ${formatOi(data.breakout_confirmation.level)}`}`;
+            const condition = data.market_condition || {};
+            const decision = document.getElementById('market-condition-decision');
+            decision.textContent = formatDirection(condition.decision || 'no_trade');
+            decision.className = ['strong_bullish', 'bullish'].includes(condition.decision)
+                ? 'positive'
+                : ['strong_bearish', 'bearish'].includes(condition.decision) ? 'negative' : 'muted';
+            document.getElementById('market-condition-summary').textContent = [
+                condition.summary,
+                ...(condition.reasons || []),
+            ].filter(Boolean).join(' ');
+            document.getElementById('market-condition-structure').textContent =
+                formatDirection(condition.price_structure);
+            document.getElementById('market-condition-vwap').textContent =
+                condition.vwap === null || condition.vwap === undefined
+                    ? 'Unavailable'
+                    : `${formatOi(condition.vwap)} · ${formatDirection(condition.vwap_relation)}${condition.vwap_crosses ? ` · ${condition.vwap_crosses} recent crosses` : ''}`;
+            document.getElementById('market-condition-rvol').textContent =
+                condition.rvol === null || condition.rvol === undefined
+                    ? `Unavailable · ${formatOi(condition.rvol_sessions || 0)} comparable sessions`
+                    : `${Number(condition.rvol).toFixed(2)}x · ${formatOi(condition.rvol_sessions)} sessions`;
+            document.getElementById('market-condition-futures-buildup').textContent =
+                condition.futures_buildup
+                    ? `${formatDirection(condition.futures_buildup)} · OI Δ ${formatOiChange(condition.futures_oi_change)}`
+                    : 'Insufficient OI history';
+            document.getElementById('market-condition-underlying-volume').textContent =
+                condition.underlying_volume === null || condition.underlying_volume === undefined
+                    ? 'Unavailable'
+                    : formatOi(condition.underlying_volume);
+            const optionIntervalVolume = condition.option_interval_volume || {};
+            document.getElementById('market-condition-option-volume').textContent =
+                optionIntervalVolume.calls === null || optionIntervalVolume.calls === undefined
+                    || optionIntervalVolume.puts === null || optionIntervalVolume.puts === undefined
+                    ? '—'
+                    : `${formatOi(optionIntervalVolume.calls)} / ${formatOi(optionIntervalVolume.puts)}`;
+            const optionVolumeRvol = condition.option_volume_rvol || {};
+            document.getElementById('market-condition-option-rvol').textContent =
+                optionVolumeRvol.total === null || optionVolumeRvol.total === undefined
+                    ? `Unavailable · ${formatOi(optionVolumeRvol.comparable_sessions || 0)} sessions`
+                    : `${Number(optionVolumeRvol.total).toFixed(2)}x · ${formatOi(optionVolumeRvol.comparable_sessions)} sessions`;
+            const intervalVolumePcr = data.volume_analysis.volume_pcr;
+            const intervalVolumePcrChange = data.volume_analysis.volume_pcr_change;
+            document.getElementById('market-condition-volume-pcr').textContent =
+                intervalVolumePcr === null || intervalVolumePcr === undefined
+                    ? '—'
+                    : `${Number(intervalVolumePcr).toFixed(3)}${intervalVolumePcrChange === null || intervalVolumePcrChange === undefined ? '' : ` · Δ ${Number(intervalVolumePcrChange) > 0 ? '+' : ''}${Number(intervalVolumePcrChange).toFixed(3)}`}`;
+            document.getElementById('market-condition-volume-imbalance').textContent =
+                data.volume_analysis.volume_imbalance === null || data.volume_analysis.volume_imbalance === undefined
+                    ? '—'
+                    : formatOiChange(data.volume_analysis.volume_imbalance);
+            const conditionBreakout = condition.breakout_confirmation || {};
+            document.getElementById('market-condition-breakout').textContent =
+                `${formatDirection(conditionBreakout.status || 'unconfirmed')}${conditionBreakout.level === null || conditionBreakout.level === undefined ? '' : ` · ${formatOi(conditionBreakout.level)}`}${condition.false_breakout ? ' · possible false breakout' : ''}`;
+            const supportShift = data.support_resistance_shift.support;
+            const resistanceShift = data.support_resistance_shift.resistance;
+            const levelShiftText = (value) => value === null
+                ? '—'
+                : `${Number(value) > 0 ? '+' : ''}${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+            document.getElementById('market-chain-level-shift').textContent =
+                `Support ${levelShiftText(supportShift)} · Resistance ${levelShiftText(resistanceShift)}`;
+            const buildupCount = (side) => Object.entries(side)
+                .filter(([, count]) => Number(count) > 0)
+                .map(([name, count]) => `${formatDirection(name)} ${formatOi(count)}`)
+                .join(', ') || 'No classified contracts';
+            document.getElementById('market-chain-buildup').textContent =
+                `CE: ${buildupCount(data.option_buildup.calls)} · PE: ${buildupCount(data.option_buildup.puts)}`;
+            document.getElementById('market-chain-body').innerHTML = data.rows.length
+                ? data.rows.map((row) => {
+                    const call = row.ce;
+                    const put = row.pe;
+                    const cell = (option, property) => option && option[property] !== null && option[property] !== undefined
+                        ? escapeHtml(property === 'ltp' || property === 'premium_change_five_minute'
+                            ? money(option[property])
+                            : property === 'iv_percent' ? `${Number(option[property]).toFixed(2)}%`
+                                : property === 'change_oi' || property === 'intraday_change_oi' || property === 'five_minute_change_oi' || property === 'volume_change_five_minute'
+                                    ? formatOiChange(option[property])
+                                    : formatOi(option[property]))
+                        : '—';
+                    const changeClass = (option, property) => !option || option[property] === null
+                        ? 'muted'
+                        : Number(option[property]) > 0 ? 'positive' : Number(option[property]) < 0 ? 'negative' : 'muted';
+                    const buildupCell = (option) => option?.buildup
+                        ? `<span class="buildup-label ${escapeHtml(option.buildup)}">${escapeHtml(formatDirection(option.buildup))}</span>`
+                        : '—';
+
+                    return `<tr>
+                        <td>${cell(call, 'ltp')}</td>
+                        <td>${cell(call, 'oi')}</td>
+                        <td class="${changeClass(call, 'change_oi')}">${cell(call, 'change_oi')}</td>
+                        <td class="${changeClass(call, 'intraday_change_oi')}">${cell(call, 'intraday_change_oi')}</td>
+                        <td class="${changeClass(call, 'five_minute_change_oi')} heat-${Number(call?.five_minute_change_oi) > 0 ? 'positive' : Number(call?.five_minute_change_oi) < 0 ? 'negative' : ''}">${cell(call, 'five_minute_change_oi')}</td>
+                        <td class="${changeClass(call, 'premium_change_five_minute')}">${cell(call, 'premium_change_five_minute')}</td>
+                        <td class="${changeClass(call, 'volume_change_five_minute')}">${cell(call, 'volume_change_five_minute')}</td>
+                        <td>${cell(call, 'iv_percent')}</td>
+                        <td>${buildupCell(call)}</td>
+                        <td><strong>${escapeHtml(formatOi(row.strike))}</strong></td>
+                        <td>${cell(put, 'ltp')}</td>
+                        <td>${cell(put, 'oi')}</td>
+                        <td class="${changeClass(put, 'change_oi')}">${cell(put, 'change_oi')}</td>
+                        <td class="${changeClass(put, 'intraday_change_oi')}">${cell(put, 'intraday_change_oi')}</td>
+                        <td class="${changeClass(put, 'five_minute_change_oi')} heat-${Number(put?.five_minute_change_oi) > 0 ? 'positive' : Number(put?.five_minute_change_oi) < 0 ? 'negative' : ''}">${cell(put, 'five_minute_change_oi')}</td>
+                        <td class="${changeClass(put, 'premium_change_five_minute')}">${cell(put, 'premium_change_five_minute')}</td>
+                        <td class="${changeClass(put, 'volume_change_five_minute')}">${cell(put, 'volume_change_five_minute')}</td>
+                        <td>${cell(put, 'iv_percent')}</td>
+                        <td>${buildupCell(put)}</td>
+                    </tr>`;
+                }).join('')
+                : '<tr><td class="empty-row" colspan="19">No option contracts were returned.</td></tr>';
+            status.textContent = `${data.underlying} · ${data.expiry} · showing ${data.strike_window}/${data.requested_strike_count} strikes · five-minute sample ${tickDateTime.format(new Date(data.sampled_at))}.`;
+            lastOptionChainSelection = selection;
+            await loadOptionHistory();
+            if (document.getElementById('market-chain-auto-refresh').checked && optionChainRefreshTimer === null) {
+                optionChainRefreshTimer = window.setInterval(() => {
+                    if (!document.hidden && !document.getElementById('option-chain-dashboard').hidden) {
+                        loadOptionChain();
+                    }
+                }, 30000);
+            }
+        } catch (error) {
+            status.textContent = hasExistingChain
+                ? `Refresh failed; showing last successful data: ${error.message}`
+                : error.message;
+
+            if (!hasExistingChain) {
+                document.getElementById('market-chain-body').innerHTML = `<tr><td class="empty-row" colspan="19">${escapeHtml(error.message)}</td></tr>`;
+            }
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function initializeMarketDashboard() {
+        if (marketDashboardInitialized) return;
+
+        marketDashboardInitialized = true;
+        loadMarketSummary();
+    }
+
+    function initializeOptionChainDashboard() {
+        if (optionChainDashboardInitialized) return;
+
+        optionChainDashboardInitialized = true;
+        loadOptionMetadata();
+    }
+
+    document.getElementById('market-summary-refresh').addEventListener('click', loadMarketSummary);
+    document.getElementById('market-underlying').addEventListener('change', loadOptionMetadata);
+    document.getElementById('market-chain-load').addEventListener('click', loadOptionChain);
+    document.getElementById('market-history-load').addEventListener('click', loadOptionHistory);
+    document.getElementById('market-history-days').addEventListener('change', loadOptionHistory);
+    document.getElementById('market-backtest-run').addEventListener('click', runOptionChainBacktest);
+    document.getElementById('market-chain-auto-refresh').addEventListener('change', (event) => {
+        if (event.currentTarget.checked && optionChainRefreshTimer === null) {
+            loadOptionChain();
+        } else if (!event.currentTarget.checked && optionChainRefreshTimer !== null) {
+            clearInterval(optionChainRefreshTimer);
+            optionChainRefreshTimer = null;
+        }
     });
 
     function updatePnl(elementId, value) {
