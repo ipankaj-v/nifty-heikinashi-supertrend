@@ -100,6 +100,7 @@
             <button id="options-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="options-dashboard" tabindex="-1">1-minute ATM options</button>
             <button id="screener-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="screener-dashboard" tabindex="-1">Stock screener</button>
             <button id="rsi-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="rsi-dashboard" tabindex="-1">RSI backtest</button>
+            <button id="previous-day-break-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="previous-day-break-dashboard" tabindex="-1">Previous day break</button>
             <button id="market-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="market-dashboard" tabindex="-1">Market intelligence</button>
             <button id="option-chain-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="option-chain-dashboard" tabindex="-1">Option chain</button>
         </div>
@@ -299,6 +300,54 @@
                     <table>
                         <thead><tr><th>Direction</th><th>Entry date</th><th>Entry time</th><th>Entry close</th><th>Initial SL</th><th>Current SL</th><th>Target (100 pts)</th><th>Exit date</th><th>Exit time</th><th>Exit price</th><th>Status</th><th>Points</th><th>RSI 7</th><th>RSI 14</th><th>RSI 21</th></tr></thead>
                         <tbody id="rsi-results-body"><tr><td class="empty-row" colspan="15">Run a backtest to find trades.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <section id="previous-day-break-dashboard" role="tabpanel" aria-labelledby="previous-day-break-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">Historical signal scan</div>
+                    <h1>Previous Day High/Low Break</h1>
+                    <p>Enter at the breakout candle close beyond the prior trading day high/low · stop at the previous candle extreme</p>
+                </div>
+                <a id="previous-day-break-export" class="primary" href="#" aria-disabled="true">Download Excel-compatible CSV</a>
+            </div>
+
+            <section class="card">
+                <div class="section-head">
+                    <h2>Breakout trades</h2>
+                    <span id="previous-day-break-status">Choose an instrument, timeframe, and date range.</span>
+                </div>
+                <div class="market-controls">
+                    <select id="previous-day-break-instrument" class="sound-toggle" aria-label="Previous day break instrument">
+                        <option value="">Loading index and F&amp;O instruments...</option>
+                    </select>
+                    <select id="previous-day-break-timeframe" class="sound-toggle" aria-label="Previous day break timeframe">
+                        @foreach ($previousDayBreakTimeframeGroups as $group => $timeframes)
+                            <optgroup label="{{ $group }}">
+                                @foreach ($timeframes as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                    <input id="previous-day-break-start-date" class="rsi-date" type="date" aria-label="Backtest start date"
+                        min="2000-01-01"
+                        max="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}"
+                        value="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->subDays(6)->toDateString() }}">
+                    <input id="previous-day-break-end-date" class="rsi-date" type="date" aria-label="Backtest end date"
+                        min="2000-01-01"
+                        max="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}"
+                        value="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}">
+                    <button id="previous-day-break-run" class="monitor-btn on" type="button" disabled>Run breakout backtest</button>
+                </div>
+                <p class="market-note">One row represents one breakout. Crossing either previous-day level upward (from below to above) is a buy; crossing downward (from above to below) is a sell. Entries use the breakout candle close; the stop is the previous candle high for shorts or low for longs. For a breakout on the session's first candle, use that candle's high/low for the initial stop. Ignore opening-gap trades when initial stop distance exceeds {{ $previousDayBreakGapStopLimit }} points. A fresh close crossing back through either level can trigger another trade. Entries confirmed after 2:30 PM are ignored. Risk is the entry-to-stop distance. At +2R the stop moves to breakeven; at +3R it moves to +2R, at +4R to +3R, and continues one R behind. The stop update applies to the next candle. The table reports maximum favourable points, R achieved, and the 3:20 PM exit if not stopped. If a candle reaches the active stop, that candle is not counted as favourable because OHLC data cannot show which happened first.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Direction</th><th>Entry date</th><th>Entry time</th><th>Entry price</th><th>Previous day level</th><th>Initial SL</th><th>SL points</th><th>Trailing SL at exit</th><th>Favour points</th><th>Max R achieved</th><th>Highest whole RR</th><th>Exit date</th><th>Exit time</th><th>Exit price</th><th>Exit reason</th><th>Points</th><th>Status</th></tr></thead>
+                        <tbody id="previous-day-break-results-body"><tr><td class="empty-row" colspan="17">Run a backtest to find breakouts.</td></tr></tbody>
                     </table>
                 </div>
             </section>
@@ -561,6 +610,11 @@
             panel: document.getElementById('rsi-dashboard'),
         },
         {
+            name: 'previous-day-break',
+            button: document.getElementById('previous-day-break-tab'),
+            panel: document.getElementById('previous-day-break-dashboard'),
+        },
+        {
             name: 'market',
             button: document.getElementById('market-tab'),
             panel: document.getElementById('market-dashboard'),
@@ -589,6 +643,7 @@
             if (tab.name === 'market') initializeMarketDashboard();
             if (tab.name === 'option-chain') initializeOptionChainDashboard();
             if (tab.name === 'rsi') initializeRsiDashboard();
+            if (tab.name === 'previous-day-break') initializePreviousDayBreakDashboard();
         });
         tab.button.addEventListener('keydown', (event) => {
             if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -602,6 +657,7 @@
             if (nextTab.name === 'market') initializeMarketDashboard();
             if (nextTab.name === 'option-chain') initializeOptionChainDashboard();
             if (nextTab.name === 'rsi') initializeRsiDashboard();
+            if (nextTab.name === 'previous-day-break') initializePreviousDayBreakDashboard();
             nextTab.button.focus();
         });
     });
@@ -758,6 +814,143 @@
     rsiEndDate.addEventListener('change', updateRsiDateBounds);
     rsiExport.addEventListener('click', (event) => {
         if (rsiExport.getAttribute('aria-disabled') === 'true') {
+            event.preventDefault();
+        }
+    });
+
+    const previousDayBreakInstrument = document.getElementById('previous-day-break-instrument');
+    const previousDayBreakTimeframe = document.getElementById('previous-day-break-timeframe');
+    const previousDayBreakStartDate = document.getElementById('previous-day-break-start-date');
+    const previousDayBreakEndDate = document.getElementById('previous-day-break-end-date');
+    const previousDayBreakRun = document.getElementById('previous-day-break-run');
+    const previousDayBreakExport = document.getElementById('previous-day-break-export');
+    let previousDayBreakDashboardInitialized = false;
+
+    async function initializePreviousDayBreakDashboard() {
+        if (previousDayBreakDashboardInitialized) return;
+
+        const status = document.getElementById('previous-day-break-status');
+        status.textContent = 'Loading available indices and F&O stocks...';
+
+        try {
+            const response = await fetch('{{ route('previous-day-break.instruments') }}', {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || 'Could not load the instrument list.');
+            }
+
+            previousDayBreakInstrument.replaceChildren();
+
+            for (const instrument of result.instruments) {
+                const option = document.createElement('option');
+                option.value = instrument.id;
+                option.textContent = instrument.label;
+                previousDayBreakInstrument.append(option);
+            }
+
+            if (result.instruments.length === 0) {
+                throw new Error('No supported index or F&O stock instruments were found.');
+            }
+
+            previousDayBreakDashboardInitialized = true;
+            previousDayBreakRun.disabled = false;
+            status.textContent = `${result.instruments.length} indices and F&O stocks available.`;
+        } catch (error) {
+            previousDayBreakRun.disabled = true;
+            status.textContent = error.message || 'Could not load the instrument list.';
+            showToast(status.textContent, true);
+        }
+    }
+
+    function updatePreviousDayBreakDateBounds() {
+        const endDate = new Date(`${previousDayBreakEndDate.value}T00:00:00Z`);
+        const startDate = new Date(`${previousDayBreakStartDate.value}T00:00:00Z`);
+        const differenceDays = Math.floor((endDate - startDate) / 86400000);
+
+        if (differenceDays > 30) {
+            startDate.setUTCDate(startDate.getUTCDate() - 30);
+            previousDayBreakStartDate.value = startDate.toISOString().slice(0, 10);
+        }
+
+        previousDayBreakStartDate.max = previousDayBreakEndDate.value;
+        previousDayBreakEndDate.min = previousDayBreakStartDate.value;
+    }
+
+    async function runPreviousDayBreakBacktest() {
+        previousDayBreakRun.disabled = true;
+        previousDayBreakRun.textContent = 'Loading candles...';
+        previousDayBreakExport.href = '#';
+        previousDayBreakExport.setAttribute('aria-disabled', 'true');
+        document.getElementById('previous-day-break-status').textContent = 'Fetching selected instrument candles...';
+
+        const query = new URLSearchParams({
+            instrument: previousDayBreakInstrument.value,
+            timeframe: previousDayBreakTimeframe.value,
+            start_date: previousDayBreakStartDate.value,
+            end_date: previousDayBreakEndDate.value,
+        });
+
+        try {
+            const response = await fetch(`{{ route('previous-day-break') }}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || 'Could not load previous-day-break data.');
+            }
+
+            const body = document.getElementById('previous-day-break-results-body');
+
+            if (result.entries.length === 0) {
+                body.innerHTML = '<tr><td class="empty-row" colspan="17">No confirmed breakouts found in this date range.</td></tr>';
+            } else {
+                body.innerHTML = result.entries.map((entry) => `
+                    <tr>
+                        <td>${escapeHtml(entry.direction.toUpperCase())}</td>
+                        <td>${escapeHtml(rsiDate(entry.entry_time))}</td>
+                        <td>${escapeHtml(rsiTime(entry.entry_time))}</td>
+                        <td>${escapeHtml(money(entry.entry_price))}</td>
+                        <td>${escapeHtml(money(entry.previous_day_level))}</td>
+                        <td>${escapeHtml(entry.stop_price === null ? '-' : money(entry.stop_price))}</td>
+                        <td>${escapeHtml(entry.risk_points === null ? '-' : Number(entry.risk_points).toFixed(2))}</td>
+                        <td>${escapeHtml(entry.exit_stop_price === null ? '-' : money(entry.exit_stop_price))}</td>
+                        <td>${escapeHtml(entry.favourable_points === null ? '-' : Number(entry.favourable_points).toFixed(2))}</td>
+                        <td>${escapeHtml(entry.max_rr_achieved === null ? '-' : `${Number(entry.max_rr_achieved).toFixed(2)}R`)}</td>
+                        <td>${escapeHtml(entry.highest_whole_rr === null ? '-' : `${entry.highest_whole_rr}R`)}</td>
+                        <td>${escapeHtml(rsiDate(entry.exit_time))}</td>
+                        <td>${escapeHtml(rsiTime(entry.exit_time))}</td>
+                        <td>${escapeHtml(entry.exit_price === null ? '-' : money(entry.exit_price))}</td>
+                        <td>${escapeHtml(entry.exit_reason || '-')}</td>
+                        <td>${escapeHtml(entry.points === null ? '-' : Number(entry.points).toFixed(2))}</td>
+                        <td>${escapeHtml(entry.status.replaceAll('_', ' ').toUpperCase())}</td>
+                    </tr>
+                `).join('');
+            }
+
+            document.getElementById('previous-day-break-status').textContent =
+                `${result.entries.length} trades · ${result.candles_count} completed candles · ${result.instrument} · ${result.timeframe_label}`;
+            previousDayBreakExport.href = `{{ route('previous-day-break.export') }}?${query.toString()}`;
+            previousDayBreakExport.setAttribute('aria-disabled', 'false');
+        } catch (error) {
+            document.getElementById('previous-day-break-results-body').innerHTML =
+                `<tr><td class="empty-row" colspan="17">${escapeHtml(error.message || 'Could not load previous-day-break data.')}</td></tr>`;
+            document.getElementById('previous-day-break-status').textContent = 'Previous day break backtest failed.';
+            showToast(error.message || 'Could not load previous-day-break data.', true);
+        } finally {
+            previousDayBreakRun.disabled = false;
+            previousDayBreakRun.textContent = 'Run breakout backtest';
+        }
+    }
+
+    previousDayBreakRun.addEventListener('click', runPreviousDayBreakBacktest);
+    previousDayBreakStartDate.addEventListener('change', updatePreviousDayBreakDateBounds);
+    previousDayBreakEndDate.addEventListener('change', updatePreviousDayBreakDateBounds);
+    previousDayBreakExport.addEventListener('click', (event) => {
+        if (previousDayBreakExport.getAttribute('aria-disabled') === 'true') {
             event.preventDefault();
         }
     });

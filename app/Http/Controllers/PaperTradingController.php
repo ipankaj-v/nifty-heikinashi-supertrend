@@ -6,6 +6,7 @@ use App\Models\PaperAlert;
 use App\Models\PaperTrade;
 use App\Services\AngelOneClient;
 use App\Services\FiveMinuteCandleAggregator;
+use App\Services\PreviousDayBreakBacktest;
 use App\Services\RsiBacktest;
 use App\Services\StockScreener;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,8 @@ class PaperTradingController extends Controller
                 'paperLots' => config('angelone.paper_lots'),
             ],
             'rsiTimeframeGroups' => RsiBacktest::TIMEFRAME_GROUPS,
+            'previousDayBreakTimeframeGroups' => PreviousDayBreakBacktest::TIMEFRAME_GROUPS,
+            'previousDayBreakGapStopLimit' => PreviousDayBreakBacktest::MAX_GAP_STOP_POINTS,
         ]);
     }
 

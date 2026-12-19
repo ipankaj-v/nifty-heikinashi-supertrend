@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\MarketIntelligenceController;
 use App\Http\Controllers\PaperTradingController;
+use App\Http\Controllers\PreviousDayBreakBacktestController;
 use App\Http\Controllers\RsiBacktestController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,3 +18,6 @@ Route::get('/dashboard/option-chain/backtest', [MarketIntelligenceController::cl
 Route::get('/dashboard/rsi/instruments', [RsiBacktestController::class, 'instruments'])->middleware('throttle:10,1')->name('rsi-backtest.instruments');
 Route::get('/dashboard/rsi/backtest', [RsiBacktestController::class, 'index'])->middleware('throttle:10,1')->name('rsi-backtest');
 Route::get('/dashboard/rsi/backtest.csv', [RsiBacktestController::class, 'export'])->middleware('throttle:10,1')->name('rsi-backtest.export');
+Route::get('/dashboard/previous-day-break/instruments', [PreviousDayBreakBacktestController::class, 'instruments'])->middleware('throttle:10,1')->name('previous-day-break.instruments');
+Route::get('/dashboard/previous-day-break/backtest', [PreviousDayBreakBacktestController::class, 'index'])->middleware('throttle:10,1')->name('previous-day-break');
+Route::get('/dashboard/previous-day-break/backtest.csv', [PreviousDayBreakBacktestController::class, 'export'])->middleware('throttle:10,1')->name('previous-day-break.export');
