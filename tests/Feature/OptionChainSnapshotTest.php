@@ -16,7 +16,7 @@ class OptionChainSnapshotTest extends TestCase
 
     protected function tearDown(): void
     {
-        Cache::store('file')->forget('angelone.instrument-master.v5');
+        Cache::store('file')->forget('angelone.instrument-master.v7');
 
         parent::tearDown();
     }
@@ -338,7 +338,7 @@ class OptionChainSnapshotTest extends TestCase
     {
         config(['angelone.timezone' => 'Asia/Kolkata']);
         $this->travelTo('2026-11-17 10:00:00 Asia/Kolkata');
-        Cache::store('file')->forget('angelone.instrument-master.v5');
+        Cache::store('file')->forget('angelone.instrument-master.v7');
         Http::preventStrayRequests();
         Http::fake([
             config('angelone.instrument_master_url') => Http::response([

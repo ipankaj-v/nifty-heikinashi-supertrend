@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterval;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -17,7 +18,7 @@ class MarketIntelligenceTest extends TestCase
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
-        Cache::store('file')->forget('angelone.instrument-master.v5');
+        Cache::store('file')->forget('angelone.instrument-master.v7');
 
         parent::tearDown();
     }
@@ -76,7 +77,7 @@ class MarketIntelligenceTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-11-17 12:00:00+05:30');
         Cache::flush();
-        Cache::store('file')->forget('angelone.instrument-master.v5');
+        Cache::store('file')->forget('angelone.instrument-master.v7');
         $stockExpiry = '26NOV2026';
         Http::fake([
             config('angelone.instrument_master_url') => Http::response([
@@ -107,7 +108,7 @@ class MarketIntelligenceTest extends TestCase
         $this->configureAngelOne();
         config(['cache.default' => 'array', 'angelone.timezone' => 'Asia/Kolkata']);
         Cache::flush();
-        Cache::store('file')->forget('angelone.instrument-master.v5');
+        Cache::store('file')->forget('angelone.instrument-master.v7');
         Sleep::fake();
 
         $expiry = '26NOV2026';
@@ -248,7 +249,10 @@ class MarketIntelligenceTest extends TestCase
             && count($request['exchangeTokens']['NFO'] ?? []) === 50);
         Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/market/v1/quote/')
             && count($request['exchangeTokens']['NFO'] ?? []) === 4);
-        Sleep::assertSleptTimes(20);
+        Sleep::assertSlept(
+            fn (CarbonInterval $duration): bool => $duration->total('milliseconds') === 400.0,
+            times: 20,
+        );
     }
 
     public function test_it_rejects_malformed_option_expiries_before_fetching_market_data(): void
@@ -268,7 +272,7 @@ class MarketIntelligenceTest extends TestCase
         config(['angelone.timezone' => 'Asia/Kolkata']);
         $this->configureAngelOne();
         Cache::flush();
-        Cache::store('file')->forget('angelone.instrument-master.v5');
+        Cache::store('file')->forget('angelone.instrument-master.v7');
         Sleep::fake();
 
         $contracts = [];

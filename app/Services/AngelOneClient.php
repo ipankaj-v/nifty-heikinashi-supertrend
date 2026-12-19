@@ -2,15 +2,27 @@
 
 namespace App\Services;
 
+use Closure;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use JsonException;
 use RuntimeException;
 
 class AngelOneClient
 {
     private const RATE_LIMIT_CACHE_KEY = 'angelone.rate-limit-until';
+
+    private const HISTORICAL_REQUEST_LOCK_KEY = 'angelone.historical-request-lock';
+
+    private const HISTORICAL_REQUEST_NEXT_AT_CACHE_KEY = 'angelone.historical-request-next-at';
+
+    private const HISTORICAL_REQUEST_INTERVAL_MILLISECONDS = 1000;
+
+    private const HISTORICAL_REQUEST_LOCK_SECONDS = 20;
 
     public function isConfigured(): bool
     {
@@ -63,7 +75,7 @@ class AngelOneClient
      */
     public function instruments(): array
     {
-        return Cache::store('file')->remember('angelone.instrument-master.v5', now()->addHours(12), function (): array {
+        return Cache::store('file')->remember('angelone.instrument-master.v7', now()->addHours(12), function (): array {
             $path = tempnam(storage_path('app'), 'angelone-instruments-');
 
             if ($path === false) {
@@ -169,20 +181,21 @@ class AngelOneClient
                             $isNiftyDerivative = ($instrument['name'] ?? null) === 'NIFTY'
                                 && ($instrument['exch_seg'] ?? null) === 'NFO'
                                 && in_array($instrument['instrumenttype'] ?? null, ['FUTIDX', 'OPTIDX'], true);
-                            $isStockOption = ($instrument['exch_seg'] ?? null) === 'NFO'
-                                && ($instrument['instrumenttype'] ?? null) === 'OPTSTK'
+                            $isStockFno = ($instrument['exch_seg'] ?? null) === 'NFO'
+                                && in_array($instrument['instrumenttype'] ?? null, ['OPTSTK', 'FUTSTK'], true)
                                 && filled($instrument['name'] ?? null)
                                 && filled($instrument['expiry'] ?? null)
                                 && filled($instrument['token'] ?? null);
-                            $isNiftySpot = ($instrument['name'] ?? null) === 'NIFTY'
-                                && ($instrument['exch_seg'] ?? null) === 'NSE'
-                                && ($instrument['instrumenttype'] ?? null) === 'AMXIDX';
+                            $isSpotIndex = filled($instrument['name'] ?? null)
+                                && in_array($instrument['exch_seg'] ?? null, ['NSE', 'BSE'], true)
+                                && ($instrument['instrumenttype'] ?? null) === 'AMXIDX'
+                                && filled($instrument['token'] ?? null);
                             $isNseEquity = ($instrument['exch_seg'] ?? null) === 'NSE'
                                 && ($instrument['instrumenttype'] ?? null) !== 'AMXIDX'
                                 && str_ends_with((string) ($instrument['symbol'] ?? ''), '-EQ')
                                 && filled($instrument['token'] ?? null);
 
-                            if ($isNiftyDerivative || $isStockOption || $isNiftySpot || $isNseEquity) {
+                            if ($isNiftyDerivative || $isStockFno || $isSpotIndex || $isNseEquity) {
                                 $instruments[] = $instrument;
                             }
 
@@ -343,9 +356,12 @@ class AngelOneClient
             $request = Http::withHeaders($this->headers($this->jwtToken()))
                 ->acceptJson()
                 ->timeout(15);
-            $response = $method === 'GET'
+            $sendRequest = fn (): Response => $method === 'GET'
                 ? $request->get(config('angelone.base_url').$path)
                 : $request->post(config('angelone.base_url').$path, $payload);
+            $response = str_contains($path, '/historical/')
+                ? $this->sendHistoricalRequest($path, $sendRequest)
+                : $sendRequest();
 
             $body = $response->json();
 
@@ -363,16 +379,8 @@ class AngelOneClient
                 ? (string) ($body['message'] ?? '')
                 : $response->body();
 
-            $normalizedErrorMessage = strtolower($errorMessage);
-            $isRateLimited = $response->status() === 429
-                || ($response->status() === 403 && str_contains($normalizedErrorMessage, 'access rate'))
-                || str_contains($normalizedErrorMessage, 'too many request');
-
-            if ($isRateLimited) {
-                $retryAt = now()->addMinutes((int) config('angelone.rate_limit_cooldown_minutes'));
-                Cache::put(self::RATE_LIMIT_CACHE_KEY, $retryAt->toIso8601String(), $retryAt);
-
-                throw new RuntimeException('Angel One rate limit reached. Scanning paused until '.$retryAt->toIso8601String().'.');
+            if ($this->isRateLimitResponse($response, $errorMessage)) {
+                $this->activateRateLimitCooldown($path, $response->status());
             }
 
             $response->throw();
@@ -389,6 +397,64 @@ class AngelOneClient
         }
 
         throw new RuntimeException('Angel One authentication failed after retrying.');
+    }
+
+    private function sendHistoricalRequest(string $path, Closure $sendRequest): Response
+    {
+        return Cache::lock(self::HISTORICAL_REQUEST_LOCK_KEY, self::HISTORICAL_REQUEST_LOCK_SECONDS)
+            ->block(self::HISTORICAL_REQUEST_LOCK_SECONDS, function () use ($path, $sendRequest): Response {
+                if ($this->isRateLimited()) {
+                    throw new RuntimeException('Angel One rate limit cooldown is active until '.$this->rateLimitRetryAt().'.');
+                }
+
+                $now = microtime(true);
+                $nextRequestAt = (float) Cache::get(self::HISTORICAL_REQUEST_NEXT_AT_CACHE_KEY, 0);
+
+                if ($nextRequestAt > $now) {
+                    Sleep::for((int) ceil(($nextRequestAt - $now) * 1000))->milliseconds();
+                    $now = $nextRequestAt;
+                }
+
+                Cache::put(
+                    self::HISTORICAL_REQUEST_NEXT_AT_CACHE_KEY,
+                    $now + (self::HISTORICAL_REQUEST_INTERVAL_MILLISECONDS / 1000),
+                    now()->addSeconds(2),
+                );
+
+                $response = $sendRequest();
+                $body = $response->json();
+                $errorMessage = is_array($body)
+                    ? (string) ($body['message'] ?? '')
+                    : $response->body();
+
+                if ($this->isRateLimitResponse($response, $errorMessage)) {
+                    $this->activateRateLimitCooldown($path, $response->status());
+                }
+
+                return $response;
+            });
+    }
+
+    private function isRateLimitResponse(Response $response, string $errorMessage): bool
+    {
+        $normalizedErrorMessage = strtolower($errorMessage);
+
+        return $response->status() === 429
+            || ($response->status() === 403 && str_contains($normalizedErrorMessage, 'access rate'))
+            || str_contains($normalizedErrorMessage, 'too many request');
+    }
+
+    private function activateRateLimitCooldown(string $path, int $status): never
+    {
+        $retryAt = now()->addMinutes((int) config('angelone.rate_limit_cooldown_minutes'));
+        Cache::put(self::RATE_LIMIT_CACHE_KEY, $retryAt->toIso8601String(), $retryAt);
+        Log::warning('Angel One rate limit response received; historical requests are paused.', [
+            'endpoint' => $path,
+            'status' => $status,
+            'retry_at' => $retryAt->toIso8601String(),
+        ]);
+
+        throw new RuntimeException('Angel One rate limit reached. Scanning paused until '.$retryAt->toIso8601String().'.');
     }
 
     private function jwtToken(): string

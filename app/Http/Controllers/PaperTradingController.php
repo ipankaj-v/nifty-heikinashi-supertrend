@@ -6,6 +6,7 @@ use App\Models\PaperAlert;
 use App\Models\PaperTrade;
 use App\Services\AngelOneClient;
 use App\Services\FiveMinuteCandleAggregator;
+use App\Services\RsiBacktest;
 use App\Services\StockScreener;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -26,6 +27,7 @@ class PaperTradingController extends Controller
                 'referenceOffset' => config('angelone.reference_offset_percent'),
                 'paperLots' => config('angelone.paper_lots'),
             ],
+            'rsiTimeframeGroups' => RsiBacktest::TIMEFRAME_GROUPS,
         ]);
     }
 

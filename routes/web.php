@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\MarketIntelligenceController;
 use App\Http\Controllers\PaperTradingController;
+use App\Http\Controllers\RsiBacktestController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PaperTradingController::class, 'index'])->name('dashboard');
@@ -13,3 +14,6 @@ Route::get('/dashboard/option-chain/options', [MarketIntelligenceController::cla
 Route::get('/dashboard/option-chain', [MarketIntelligenceController::class, 'optionChain'])->name('market-intelligence.option-chain');
 Route::get('/dashboard/option-chain/history', [MarketIntelligenceController::class, 'optionChainHistory'])->name('market-intelligence.option-chain.history');
 Route::get('/dashboard/option-chain/backtest', [MarketIntelligenceController::class, 'optionChainBacktest'])->name('market-intelligence.option-chain.backtest');
+Route::get('/dashboard/rsi/instruments', [RsiBacktestController::class, 'instruments'])->middleware('throttle:10,1')->name('rsi-backtest.instruments');
+Route::get('/dashboard/rsi/backtest', [RsiBacktestController::class, 'index'])->middleware('throttle:10,1')->name('rsi-backtest');
+Route::get('/dashboard/rsi/backtest.csv', [RsiBacktestController::class, 'export'])->middleware('throttle:10,1')->name('rsi-backtest.export');

@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Services\AngelOneClient;
+use Carbon\CarbonInterval;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Tests\TestCase;
 
 class AngelOneClientTest extends TestCase
@@ -45,6 +47,43 @@ class AngelOneClientTest extends TestCase
             && $request['symboltoken'] === '12345'
             && $request['interval'] === 'FIVE_MINUTE'
             && $request->hasHeader('Authorization', 'Bearer test-jwt-token'));
+    }
+
+    public function test_historical_candle_requests_are_spaced_to_avoid_rate_limits(): void
+    {
+        config([
+            'app.key' => str_repeat('a', 32),
+            'angelone.api_key' => 'test-api-key',
+            'angelone.client_code' => 'test-client',
+            'angelone.pin' => '1234',
+            'angelone.totp_secret' => 'JBSWY3DPEHPK3PXP',
+            'angelone.client_local_ip' => '192.168.1.2',
+            'angelone.client_public_ip' => '203.0.113.10',
+            'angelone.mac_address' => '01:23:45:67:89:ab',
+        ]);
+        Cache::flush();
+        Sleep::fake();
+        Http::preventStrayRequests();
+        Http::fake([
+            '*loginByPassword' => Http::response([
+                'status' => true,
+                'data' => ['jwtToken' => 'test-jwt-token'],
+            ]),
+            '*getCandleData' => Http::response([
+                'status' => true,
+                'data' => [],
+            ]),
+        ]);
+        $client = new AngelOneClient;
+
+        $client->candles('12345', '2026-11-17 09:15', '2026-11-17 09:16');
+        $client->candles('12346', '2026-11-17 09:15', '2026-11-17 09:16');
+
+        Sleep::assertSleptTimes(1);
+        Sleep::assertSlept(
+            fn (CarbonInterval $duration): bool => $duration->total('milliseconds') >= 990,
+            times: 1,
+        );
     }
 
     public function test_it_returns_websocket_credentials_from_the_angel_one_session(): void
@@ -127,6 +166,7 @@ class AngelOneClientTest extends TestCase
     public function test_it_streams_nifty_and_stock_options_and_spot_index_instruments(): void
     {
         Cache::flush();
+        Cache::store('file')->forget('angelone.instrument-master.v7');
         Http::fake([
             '*' => Http::response([
                 [
@@ -158,6 +198,13 @@ class AngelOneClientTest extends TestCase
                     'token' => '301',
                 ],
                 [
+                    'name' => 'SENSEX',
+                    'exch_seg' => 'BSE',
+                    'instrumenttype' => 'AMXIDX',
+                    'symbol' => 'SENSEX',
+                    'token' => '302',
+                ],
+                [
                     'name' => 'RELIANCE',
                     'exch_seg' => 'NFO',
                     'instrumenttype' => 'OPTSTK',
@@ -170,12 +217,12 @@ class AngelOneClientTest extends TestCase
 
         $instruments = (new AngelOneClient)->instruments();
 
-        $this->assertSame(['101', '102', '301', '401'], array_column($instruments, 'token'));
+        $this->assertSame(['101', '102', '301', '302', '401'], array_column($instruments, 'token'));
     }
 
     public function test_it_caches_nse_equities_in_file_storage_without_including_non_equity_nse_symbols(): void
     {
-        $cacheKey = 'angelone.instrument-master.v5';
+        $cacheKey = 'angelone.instrument-master.v7';
         Cache::store('file')->forget($cacheKey);
         Http::preventStrayRequests();
         Http::fake([

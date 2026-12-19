@@ -12,11 +12,11 @@
         .brand-name{font-weight:750;letter-spacing:-.4px}.brand-sub{display:block;color:#788780;font-size:12px;margin-top:3px}
         .paper-tag,.status-pill,.chip{border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700;letter-spacing:.02em}
         .paper-tag{color:#176348;background:#e4f4eb}.status-pill{display:inline-flex;align-items:center;gap:7px;background:#fff;color:#5d6e65;border:1px solid #e6ece8}.dot{width:7px;height:7px;border-radius:50%;background:#c98c2c}.dot.ok{background:#23966a}
-        button{font:inherit;border:0;cursor:pointer}.primary{background:#176348;color:#fff;padding:11px 16px;border-radius:10px;font-weight:700;box-shadow:0 6px 14px #17634824}.primary:hover{background:#124d38}.primary:disabled{opacity:.5;cursor:not-allowed}
+        button{font:inherit;border:0;cursor:pointer}.primary{background:#176348;color:#fff;padding:11px 16px;border-radius:10px;font-weight:700;box-shadow:0 6px 14px #17634824}.primary:hover{background:#124d38}.primary:disabled,.primary[aria-disabled=true]{opacity:.5;cursor:not-allowed;pointer-events:none}
         .sound-toggle{background:#fff;color:#315348;border:1px solid #dce7e1;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700}.sound-toggle[aria-pressed=true]{background:#e4f4eb;color:#176348}.sound-toggle:disabled{opacity:.55;cursor:not-allowed}
         .intro{display:flex;justify-content:space-between;align-items:flex-end;margin:42px 0 23px}.eyebrow{font-size:11px;color:#74847b;text-transform:uppercase;letter-spacing:.14em;font-weight:750}.intro h1{font-size:32px;letter-spacing:-1.3px;margin:9px 0 8px}.intro p{margin:0;color:#6b7972;font-size:14px}
         .status-line{justify-content:flex-start;color:#718078;font-size:12px;margin-bottom:20px}
-        .dashboard-tabs{display:flex;gap:8px;margin:24px 0 10px;border-bottom:1px solid #dfe7e2}.dashboard-tab{padding:12px 16px;background:transparent;color:#68776f;border-bottom:3px solid transparent;font-size:13px;font-weight:700}.dashboard-tab[aria-selected=true]{color:#176348;border-color:#176348}
+        .dashboard-tabs{display:flex;gap:8px;margin:24px 0 10px;border-bottom:1px solid #dfe7e2;overflow-x:auto}.dashboard-tab{padding:12px 16px;background:transparent;color:#68776f;border-bottom:3px solid transparent;font-size:13px;font-weight:700;white-space:nowrap}.dashboard-tab[aria-selected=true]{color:#176348;border-color:#176348}
         .setup{border:1px solid #f1d59d;background:#fff9eb;border-radius:14px;padding:17px 19px;margin-bottom:20px;color:#604a20}.setup strong{display:block;margin-bottom:6px}.setup p{margin:0 0 10px;color:#79653b;font-size:13px;line-height:1.55}.setup code{font-size:12px;background:#f7ecd1;padding:2px 5px;border-radius:4px}.setup ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0 0;padding-left:18px;font:12px ui-monospace,monospace}
         .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.card{background:#fff;border:1px solid #e7ece9;border-radius:15px;padding:19px 20px;box-shadow:0 4px 16px #17332805}.metric-label{color:#718078;font-size:12px;font-weight:650}.metric-value{font-size:23px;font-weight:760;letter-spacing:-.7px;margin:12px 0 6px;overflow-wrap:anywhere}.metric-note{font-size:12px;color:#88958e}.positive{color:#16744f}.negative{color:#bf514d}.muted{color:#849189}
         .columns{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,.8fr);gap:16px;margin-bottom:16px}.section-head{margin-bottom:16px}.section-head h2{font-size:15px;margin:0;letter-spacing:-.2px}.section-head span{font-size:11px;color:#8a968f}
@@ -54,6 +54,7 @@
         .log-type{font-weight:700;min-width:52px}
         .log-desc{color:#405149;flex:1}
         .market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}.market-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.market-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.market-stat{background:#f6faf7;border-radius:10px;padding:12px}.market-stat span{display:block;color:#77867d;font-size:11px}.market-stat strong{display:block;margin-top:6px;font-size:16px}.market-note{color:#77867d;font-size:12px;line-height:1.55;margin:9px 0 14px}
+        .rsi-date{background:#fff;color:#315348;border:1px solid #dce7e1;border-radius:999px;padding:8px 12px;font:inherit;font-size:12px}
         .option-chart{width:100%;height:220px;display:block}.option-chart text{font:11px Inter,ui-sans-serif,system-ui,sans-serif;fill:#77867d}.chart-legend{display:flex;gap:14px;flex-wrap:wrap;color:#718078;font-size:11px;margin-top:9px}.chart-key{display:inline-flex;align-items:center;gap:6px}.chart-swatch{width:10px;height:10px;border-radius:50%;display:inline-block}.buildup-label{display:inline-block;border-radius:999px;padding:4px 7px;background:#edf2ef;font-size:10px;font-weight:700;text-transform:capitalize}.buildup-label.long_buildup,.buildup-label.short_covering{background:#e4f4eb;color:#176348}.buildup-label.short_buildup,.buildup-label.long_unwinding{background:#fdf0ef;color:#a94440}.heat-positive{background:#e4f4eb}.heat-negative{background:#fdf0ef}.backtest-result{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}.backtest-result .market-stat{min-height:70px}
         @media(max-width:900px){.market-grid{grid-template-columns:1fr}.market-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:900px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}}
@@ -98,6 +99,7 @@
             <button id="heikin-tab" class="dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="heikin-dashboard">5-minute Heikin Ashi</button>
             <button id="options-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="options-dashboard" tabindex="-1">1-minute ATM options</button>
             <button id="screener-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="screener-dashboard" tabindex="-1">Stock screener</button>
+            <button id="rsi-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="rsi-dashboard" tabindex="-1">RSI backtest</button>
             <button id="market-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="market-dashboard" tabindex="-1">Market intelligence</button>
             <button id="option-chain-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="option-chain-dashboard" tabindex="-1">Option chain</button>
         </div>
@@ -249,6 +251,54 @@
                     <table>
                         <thead><tr><th>Symbol</th><th>Close</th><th>Momentum</th><th>Volatility</th><th>Volume ratio</th><th>Supertrend</th><th>Score</th></tr></thead>
                         <tbody id="stock-screener-body"><tr><td class="empty-row" colspan="7">Run a scan to rank highly volatile and momentum stocks.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <section id="rsi-dashboard" role="tabpanel" aria-labelledby="rsi-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">Historical signal scan</div>
+                    <h1>Triple RSI Backtest</h1>
+                    <p>Long when RSI(7), RSI(14), and RSI(21) are all above 60; short when all are below 40 · entry price uses the completed candle close</p>
+                </div>
+                <a id="rsi-export" class="primary" href="#" aria-disabled="true">Download Excel-compatible CSV</a>
+            </div>
+
+            <section class="card">
+                <div class="section-head">
+                    <h2>RSI trades</h2>
+                    <span id="rsi-status">Choose an instrument, timeframe, and date range.</span>
+                </div>
+                <div class="market-controls">
+                    <select id="rsi-instrument" class="sound-toggle" aria-label="RSI instrument">
+                        <option value="">Loading index and F&amp;O instruments...</option>
+                    </select>
+                    <select id="rsi-timeframe" class="sound-toggle" aria-label="RSI timeframe">
+                        @foreach ($rsiTimeframeGroups as $group => $timeframes)
+                            <optgroup label="{{ $group }}">
+                                @foreach ($timeframes as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                    <input id="rsi-start-date" class="rsi-date" type="date" aria-label="Backtest start date"
+                        min="2000-01-01"
+                        max="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}"
+                        value="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->subDays(6)->toDateString() }}">
+                    <input id="rsi-end-date" class="rsi-date" type="date" aria-label="Backtest end date"
+                        min="2000-01-01"
+                        max="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}"
+                        value="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}">
+                    <button id="rsi-run" class="monitor-btn on" type="button" disabled>Run RSI backtest</button>
+                </div>
+                <p class="market-note">The first intraday candle of each session is ignored for entries. Entry uses the completed signal candle close; the initial stop is the previous candle low for longs or high for shorts. A 100-point move activates trailing instead of closing the trade; the stop then ratchets to the previous candle low for longs or high for shorts. Stop checks begin on the next candle, and a stop takes priority if stop and target are both touched in one candle. Daily and higher timeframe candles are not skipped.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Direction</th><th>Entry date</th><th>Entry time</th><th>Entry close</th><th>Initial SL</th><th>Current SL</th><th>Target (100 pts)</th><th>Exit date</th><th>Exit time</th><th>Exit price</th><th>Status</th><th>Points</th><th>RSI 7</th><th>RSI 14</th><th>RSI 21</th></tr></thead>
+                        <tbody id="rsi-results-body"><tr><td class="empty-row" colspan="15">Run a backtest to find trades.</td></tr></tbody>
                     </table>
                 </div>
             </section>
@@ -435,6 +485,18 @@
     const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
     const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
     const tickDateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'medium' });
+    const rsiDateFormat = new Intl.DateTimeFormat('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Kolkata',
+    });
+    const rsiTimeFormat = new Intl.DateTimeFormat('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Kolkata',
+    });
     let knownAlertIds = new Set();
     let knownFlipEventIds = new Set();
     let flipSoundEnabled = false;
@@ -458,6 +520,14 @@
 
     function tickTime(value) {
         return value ? tickDateTime.format(new Date(value)) : '—';
+    }
+
+    function rsiDate(value) {
+        return value ? rsiDateFormat.format(new Date(value)) : '-';
+    }
+
+    function rsiTime(value) {
+        return value ? rsiTimeFormat.format(new Date(value)) : '-';
     }
 
     function showToast(message, isError = false) {
@@ -484,6 +554,11 @@
             name: 'screener',
             button: document.getElementById('screener-tab'),
             panel: document.getElementById('screener-dashboard'),
+        },
+        {
+            name: 'rsi',
+            button: document.getElementById('rsi-tab'),
+            panel: document.getElementById('rsi-dashboard'),
         },
         {
             name: 'market',
@@ -513,6 +588,7 @@
             selectDashboard(tab.name);
             if (tab.name === 'market') initializeMarketDashboard();
             if (tab.name === 'option-chain') initializeOptionChainDashboard();
+            if (tab.name === 'rsi') initializeRsiDashboard();
         });
         tab.button.addEventListener('keydown', (event) => {
             if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -525,8 +601,165 @@
             selectDashboard(nextTab.name);
             if (nextTab.name === 'market') initializeMarketDashboard();
             if (nextTab.name === 'option-chain') initializeOptionChainDashboard();
+            if (nextTab.name === 'rsi') initializeRsiDashboard();
             nextTab.button.focus();
         });
+    });
+
+    const rsiInstrument = document.getElementById('rsi-instrument');
+    const rsiTimeframe = document.getElementById('rsi-timeframe');
+    const rsiStartDate = document.getElementById('rsi-start-date');
+    const rsiEndDate = document.getElementById('rsi-end-date');
+    const rsiRun = document.getElementById('rsi-run');
+    const rsiExport = document.getElementById('rsi-export');
+    let rsiDashboardInitialized = false;
+
+    async function initializeRsiDashboard() {
+        if (rsiDashboardInitialized) return;
+
+        const status = document.getElementById('rsi-status');
+        status.textContent = 'Loading available indices and F&O stocks...';
+
+        try {
+            const response = await fetch('{{ route('rsi-backtest.instruments') }}', {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || 'Could not load the instrument list.');
+            }
+
+            rsiInstrument.replaceChildren();
+
+            for (const instrument of result.instruments) {
+                const option = document.createElement('option');
+                option.value = instrument.id;
+                option.textContent = instrument.label;
+                rsiInstrument.append(option);
+            }
+
+            if (result.instruments.length === 0) {
+                throw new Error('No supported index or F&O stock instruments were found.');
+            }
+
+            rsiDashboardInitialized = true;
+            rsiRun.disabled = false;
+            status.textContent = `${result.instruments.length} indices and F&O stocks available.`;
+        } catch (error) {
+            rsiRun.disabled = true;
+            status.textContent = error.message || 'Could not load the instrument list.';
+            showToast(status.textContent, true);
+        }
+    }
+
+    function updateRsiDateBounds() {
+        const endDate = new Date(`${rsiEndDate.value}T00:00:00Z`);
+        const startDate = new Date(`${rsiStartDate.value}T00:00:00Z`);
+        const timeframe = rsiTimeframe.value;
+        const factor = Number.parseInt(timeframe, 10);
+        const maxDays = timeframe.endsWith('mo')
+            ? (factor * 21 * 31) + 365
+            : timeframe.endsWith('w')
+                ? (factor * 21 * 7) + 365
+                : timeframe.endsWith('m') || timeframe.endsWith('h')
+                    ? 30
+                    : 365;
+        const differenceDays = Math.floor((endDate - startDate) / 86400000);
+
+        if (differenceDays > maxDays) {
+            startDate.setUTCDate(startDate.getUTCDate() - maxDays);
+            rsiStartDate.value = startDate.toISOString().slice(0, 10);
+        }
+
+        rsiStartDate.max = rsiEndDate.value;
+        rsiEndDate.min = rsiStartDate.value;
+    }
+
+    async function runRsiBacktest() {
+        rsiRun.disabled = true;
+        rsiRun.textContent = 'Loading candles...';
+        rsiExport.href = '#';
+        rsiExport.setAttribute('aria-disabled', 'true');
+        document.getElementById('rsi-status').textContent = 'Fetching selected instrument candles...';
+
+        const query = new URLSearchParams({
+            instrument: rsiInstrument.value,
+            timeframe: rsiTimeframe.value,
+            start_date: rsiStartDate.value,
+            end_date: rsiEndDate.value,
+        });
+
+        try {
+            const response = await fetch(`{{ route('rsi-backtest') }}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || 'Could not load RSI backtest data.');
+            }
+
+            const body = document.getElementById('rsi-results-body');
+
+            if (result.entries.length === 0) {
+                const message = result.rsi_ready
+                    ? 'No long or short RSI trades found in this date range.'
+                    : 'Not enough historical candles to calculate all three RSI values.';
+                body.innerHTML = `<tr><td class="empty-row" colspan="15">${escapeHtml(message)}</td></tr>`;
+            } else {
+                body.innerHTML = result.entries.map((entry) => {
+                    const status = entry.exit_reason === 'trailing_stop'
+                        ? 'TRAILING STOP'
+                        : entry.exit_reason === 'stop_loss'
+                            ? 'STOP LOSS'
+                            : entry.trailing_active ? 'TRAILING' : 'OPEN';
+
+                    return `
+                        <tr>
+                            <td>${escapeHtml(entry.direction.toUpperCase())}</td>
+                            <td>${escapeHtml(rsiDate(entry.entry_time))}</td>
+                            <td>${escapeHtml(rsiTime(entry.entry_time))}</td>
+                            <td>${escapeHtml(money(entry.entry_price))}</td>
+                            <td>${escapeHtml(money(entry.initial_stop))}</td>
+                            <td>${escapeHtml(money(entry.stop_loss))}</td>
+                            <td>${escapeHtml(money(entry.target_price))}</td>
+                            <td>${escapeHtml(rsiDate(entry.exit_time))}</td>
+                            <td>${escapeHtml(rsiTime(entry.exit_time))}</td>
+                            <td>${escapeHtml(entry.exit_price === null ? '-' : money(entry.exit_price))}</td>
+                            <td>${escapeHtml(status)}</td>
+                            <td>${escapeHtml(entry.points === null ? '-' : Number(entry.points).toFixed(2))}</td>
+                            <td>${escapeHtml(Number(entry.rsi_7).toFixed(2))}</td>
+                            <td>${escapeHtml(Number(entry.rsi_14).toFixed(2))}</td>
+                            <td>${escapeHtml(Number(entry.rsi_21).toFixed(2))}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            document.getElementById('rsi-status').textContent =
+                `${result.entries.length} trades · ${result.candles_count} completed candles · ${result.instrument} · ${result.timeframe_label}`;
+            rsiExport.href = `{{ route('rsi-backtest.export') }}?${query.toString()}`;
+            rsiExport.setAttribute('aria-disabled', 'false');
+        } catch (error) {
+            document.getElementById('rsi-results-body').innerHTML =
+                `<tr><td class="empty-row" colspan="15">${escapeHtml(error.message || 'Could not load RSI backtest data.')}</td></tr>`;
+            document.getElementById('rsi-status').textContent = 'RSI backtest failed.';
+            showToast(error.message || 'Could not load RSI backtest data.', true);
+        } finally {
+            rsiRun.disabled = false;
+            rsiRun.textContent = 'Run RSI backtest';
+        }
+    }
+
+    rsiRun.addEventListener('click', runRsiBacktest);
+    rsiTimeframe.addEventListener('change', updateRsiDateBounds);
+    rsiStartDate.addEventListener('change', updateRsiDateBounds);
+    rsiEndDate.addEventListener('change', updateRsiDateBounds);
+    rsiExport.addEventListener('click', (event) => {
+        if (rsiExport.getAttribute('aria-disabled') === 'true') {
+            event.preventDefault();
+        }
     });
 
     const screenerTimeframe = document.getElementById('stock-screener-timeframe');
