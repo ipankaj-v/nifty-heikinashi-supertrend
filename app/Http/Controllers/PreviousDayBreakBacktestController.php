@@ -55,19 +55,71 @@ class PreviousDayBreakBacktestController extends Controller
             return response()->json(['message' => $exception->getMessage()], 422);
         }
 
+        return $this->download($result, 'day');
+    }
+
+    public function periodIndex(Request $request, PreviousDayBreakBacktest $backtest): JsonResponse
+    {
+        $validated = $this->validatedInputs($request, true);
+
+        try {
+            return response()->json($backtest->run(
+                $validated['instrument'],
+                $validated['timeframe'],
+                $validated['start_date'],
+                $validated['end_date'],
+                $validated['period'],
+            ));
+        } catch (InvalidArgumentException|RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+    }
+
+    public function periodExport(Request $request, PreviousDayBreakBacktest $backtest): JsonResponse|StreamedResponse
+    {
+        $validated = $this->validatedInputs($request, true);
+
+        try {
+            $result = $backtest->run(
+                $validated['instrument'],
+                $validated['timeframe'],
+                $validated['start_date'],
+                $validated['end_date'],
+                $validated['period'],
+            );
+        } catch (InvalidArgumentException|RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        return $this->download($result, $validated['period']);
+    }
+
+    /**
+     * @param  array{
+     *     instrument: string,
+     *     timeframe: string,
+     *     timeframe_label: string,
+     *     start_date: string,
+     *     end_date: string,
+     *     entries: list<array<string, mixed>>
+     * }  $result
+     */
+    private function download(array $result, string $period): StreamedResponse
+    {
         $filename = sprintf(
-            'previous-day-break-%s-%s-%s-to-%s.csv',
+            'previous-%s-break-%s-%s-%s-to-%s.csv',
+            $period,
             Str::slug($result['instrument']),
             $result['timeframe'],
             $result['start_date'],
             $result['end_date'],
         );
 
-        return response()->streamDownload(function () use ($result): void {
+        return response()->streamDownload(function () use ($result, $period): void {
             $handle = fopen('php://output', 'wb');
 
             if ($handle === false) {
-                throw new RuntimeException('Unable to open the previous-day-break export stream.');
+                throw new RuntimeException('Unable to open the previous-period-break export stream.');
             }
 
             try {
@@ -79,7 +131,7 @@ class PreviousDayBreakBacktestController extends Controller
                         'Entry date',
                         'Entry time',
                         'Entry price',
-                        'Previous day high/low',
+                        $period === 'day' ? 'Previous day high/low' : 'Previous '.$period.' high/low',
                         'Stop price (previous candle)',
                         'SL points',
                         'Trailing SL at exit',
@@ -93,7 +145,7 @@ class PreviousDayBreakBacktestController extends Controller
                         'Points',
                         'Status',
                     ]) === false) {
-                    throw new RuntimeException('Unable to write the previous-day-break export headers.');
+                    throw new RuntimeException('Unable to write the previous-period-break export headers.');
                 }
 
                 foreach ($result['entries'] as $entry) {
@@ -111,7 +163,7 @@ class PreviousDayBreakBacktestController extends Controller
                         $entryDateTime->format('d M Y'),
                         $entryDateTime->format('h:i A'),
                         $entry['entry_price'],
-                        $entry['previous_day_level'],
+                        $entry['previous_period_level'] ?? $entry['previous_day_level'],
                         $entry['stop_price'],
                         $entry['risk_points'],
                         $entry['exit_stop_price'],
@@ -125,7 +177,7 @@ class PreviousDayBreakBacktestController extends Controller
                         $entry['points'],
                         strtoupper(str_replace('_', ' ', $entry['status'])),
                     ]) === false) {
-                        throw new RuntimeException('Unable to write a previous-day-break export row.');
+                        throw new RuntimeException('Unable to write a previous-period-break export row.');
                     }
                 }
             } finally {
@@ -137,12 +189,12 @@ class PreviousDayBreakBacktestController extends Controller
     }
 
     /**
-     * @return array{instrument: string, timeframe: string, start_date: string, end_date: string}
+     * @return array{instrument: string, timeframe: string, start_date: string, end_date: string, period: string}
      */
-    private function validatedInputs(Request $request): array
+    private function validatedInputs(Request $request, bool $includePeriod = false): array
     {
         $now = CarbonImmutable::now((string) config('angelone.timezone'));
-        $validated = $request->validate([
+        $rules = [
             'instrument' => ['required', 'string', 'max:120'],
             'timeframe' => ['required', 'string', Rule::in(array_keys(PreviousDayBreakBacktest::TIMEFRAMES))],
             'start_date' => [
@@ -157,16 +209,25 @@ class PreviousDayBreakBacktestController extends Controller
                 'after_or_equal:start_date',
                 'before_or_equal:'.$now->toDateString(),
             ],
-        ]);
+        ];
+
+        if ($includePeriod) {
+            $rules['period'] = ['required', 'string', Rule::in(['week', 'month'])];
+        }
+
+        $validated = $request->validate($rules);
         $startDate = CarbonImmutable::parse($validated['start_date'], $now->getTimezone());
         $endDate = CarbonImmutable::parse($validated['end_date'], $now->getTimezone());
 
-        if ($startDate->diffInDays($endDate) > 30) {
+        if (! $includePeriod && $startDate->diffInDays($endDate) > 30) {
             throw ValidationException::withMessages([
                 'start_date' => 'The selected intraday timeframe supports a maximum date range of 30 days.',
             ]);
         }
 
-        return $validated;
+        return [
+            ...$validated,
+            'period' => $includePeriod ? $validated['period'] : 'day',
+        ];
     }
 }

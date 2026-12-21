@@ -21,3 +21,5 @@ Route::get('/dashboard/rsi/backtest.csv', [RsiBacktestController::class, 'export
 Route::get('/dashboard/previous-day-break/instruments', [PreviousDayBreakBacktestController::class, 'instruments'])->middleware('throttle:10,1')->name('previous-day-break.instruments');
 Route::get('/dashboard/previous-day-break/backtest', [PreviousDayBreakBacktestController::class, 'index'])->middleware('throttle:10,1')->name('previous-day-break');
 Route::get('/dashboard/previous-day-break/backtest.csv', [PreviousDayBreakBacktestController::class, 'export'])->middleware('throttle:10,1')->name('previous-day-break.export');
+Route::get('/dashboard/previous-period-break/backtest', [PreviousDayBreakBacktestController::class, 'periodIndex'])->middleware('throttle:10,1')->name('previous-period-break');
+Route::get('/dashboard/previous-period-break/backtest.csv', [PreviousDayBreakBacktestController::class, 'periodExport'])->middleware('throttle:10,1')->name('previous-period-break.export');

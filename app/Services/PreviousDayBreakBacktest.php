@@ -59,6 +59,7 @@ class PreviousDayBreakBacktest
      * @return array{
      *     instrument: string,
      *     instrument_label: string,
+     *     period: string,
      *     timeframe: string,
      *     timeframe_label: string,
      *     start_date: string,
@@ -68,7 +69,8 @@ class PreviousDayBreakBacktest
      *         direction: string,
      *         entry_time: string,
      *         entry_price: float,
-     *         previous_day_level: float,
+     *         previous_period_level: float,
+     *         previous_day_level?: float,
      *         stop_price: ?float,
      *         risk_points: ?float,
      *         favourable_points: ?float,
@@ -83,12 +85,21 @@ class PreviousDayBreakBacktest
      *     }>
      * }
      */
-    public function run(string $instrumentId, string $timeframeCode, string $startDate, string $endDate): array
-    {
+    public function run(
+        string $instrumentId,
+        string $timeframeCode,
+        string $startDate,
+        string $endDate,
+        string $period = 'day',
+    ): array {
         $timeframe = self::TIMEFRAMES[$timeframeCode] ?? null;
 
         if ($timeframe === null) {
             throw new InvalidArgumentException('Choose a supported intraday timeframe.');
+        }
+
+        if (! in_array($period, ['day', 'week', 'month'], true)) {
+            throw new InvalidArgumentException('Choose a supported reference period.');
         }
 
         if (! $this->angelOne->isConfigured()) {
@@ -100,7 +111,11 @@ class PreviousDayBreakBacktest
         $now = CarbonImmutable::now($timezone);
         $rangeStart = CarbonImmutable::parse($startDate, $timezone)->startOfDay();
         $rangeEnd = CarbonImmutable::parse($endDate, $timezone)->endOfDay();
-        $historyStart = $rangeStart->subDays(14);
+        $historyStart = match ($period) {
+            'week' => $rangeStart->startOfWeek()->subWeek(),
+            'month' => $rangeStart->startOfMonth()->subMonth(),
+            default => $rangeStart->subDays(14),
+        };
 
         $baseCandles = $this->normalizeCandles(
             $this->fetchCandles($instrument, $timeframe['base'], $historyStart, $rangeEnd, $now, $timezone),
@@ -112,14 +127,19 @@ class PreviousDayBreakBacktest
         );
         $timeframeCandles = $this->aggregateCandles($baseCandles, $timeframe, $timezone);
         $dailyLevels = $this->dailyLevels($baseCandles);
+        [$referenceLevels, $previousPeriods] = $this->referencePeriods($dailyLevels, $period);
         $previousSessions = $this->previousSessions($dailyLevels);
         $entries = $this->entries(
             $timeframeCandles,
+            $referenceLevels,
+            $previousPeriods,
             $dailyLevels,
             $previousSessions,
+            $period,
             $timeframe['base_minutes'] * $timeframe['factor'],
             $rangeStart,
             $rangeEnd,
+            $now,
         );
         $candlesCount = count(array_filter(
             $timeframeCandles,
@@ -129,6 +149,7 @@ class PreviousDayBreakBacktest
         return [
             'instrument' => $instrument['symbol'],
             'instrument_label' => $instrument['label'],
+            'period' => $period,
             'timeframe' => $timeframeCode,
             'timeframe_label' => $this->timeframeLabel($timeframeCode),
             'start_date' => $startDate,
@@ -385,6 +406,69 @@ class PreviousDayBreakBacktest
 
     /**
      * @param  array<string, array{high: float, low: float, close: float}>  $dailyLevels
+     * @return array{
+     *     0: array<string, array{high: float, low: float, close: float}>,
+     *     1: array<string, string>
+     * }
+     */
+    private function referencePeriods(array $dailyLevels, string $period): array
+    {
+        $referenceLevels = [];
+        $periodDates = [];
+
+        foreach ($dailyLevels as $date => $levels) {
+            $periodKey = $this->periodKey(CarbonImmutable::parse($date), $period);
+            $referenceLevels[$periodKey]['high'] = max($referenceLevels[$periodKey]['high'] ?? -INF, $levels['high']);
+            $referenceLevels[$periodKey]['low'] = min($referenceLevels[$periodKey]['low'] ?? INF, $levels['low']);
+            $referenceLevels[$periodKey]['close'] = $levels['close'];
+            $periodDates[$periodKey][] = $date;
+        }
+
+        ksort($referenceLevels);
+        ksort($periodDates);
+
+        $previousPeriods = [];
+        $previousPeriodKey = null;
+
+        foreach ($periodDates as $periodKey => $dates) {
+            if ($previousPeriodKey !== null) {
+                foreach ($dates as $date) {
+                    $previousPeriods[$date] = $previousPeriodKey;
+                }
+            }
+
+            $previousPeriodKey = $periodKey;
+        }
+
+        return [$referenceLevels, $previousPeriods];
+    }
+
+    private function periodKey(CarbonImmutable $date, string $period): string
+    {
+        return match ($period) {
+            'week' => $date->startOfWeek()->toDateString(),
+            'month' => $date->format('Y-m'),
+            default => $date->toDateString(),
+        };
+    }
+
+    private function periodEndTime(CarbonImmutable $date, string $period): CarbonImmutable
+    {
+        if ($period === 'week') {
+            return $date->startOfWeek()->addDays(4)->setTime(15, 30);
+        }
+
+        $monthEnd = $date->endOfMonth();
+
+        while ($monthEnd->isWeekend()) {
+            $monthEnd = $monthEnd->subDay();
+        }
+
+        return $monthEnd->setTime(15, 30);
+    }
+
+    /**
+     * @param  array<string, array{high: float, low: float, close: float}>  $dailyLevels
      * @return array<string, string>
      */
     private function previousSessions(array $dailyLevels): array
@@ -405,42 +489,50 @@ class PreviousDayBreakBacktest
 
     /**
      * @param  list<array{time: CarbonImmutable, open: float, high: float, low: float, close: float}>  $candles
+     * @param  array<string, array{high: float, low: float, close: float}>  $referenceLevels
+     * @param  array<string, string>  $previousPeriods
      * @param  array<string, array{high: float, low: float, close: float}>  $dailyLevels
      * @param  array<string, string>  $previousSessions
      * @return list<array<string, mixed>>
      */
     private function entries(
         array $candles,
+        array $referenceLevels,
+        array $previousPeriods,
         array $dailyLevels,
         array $previousSessions,
+        string $period,
         int $timeframeMinutes,
         CarbonImmutable $rangeStart,
         CarbonImmutable $rangeEnd,
+        CarbonImmutable $now,
     ): array {
         $entries = [];
 
         foreach ($candles as $index => $candle) {
             $sessionDate = $candle['time']->toDateString();
+            $previousPeriodKey = $previousPeriods[$sessionDate] ?? null;
             $previousDate = $previousSessions[$sessionDate] ?? null;
             $previousCandle = $candles[$index - 1] ?? null;
 
-            if ($previousDate === null) {
+            if ($previousPeriodKey === null || $previousDate === null) {
                 continue;
             }
 
             $entryConfirmationTime = $candle['time']->addMinutes($timeframeMinutes);
 
             if (! $candle['time']->betweenIncluded($rangeStart, $rangeEnd)
-                || $entryConfirmationTime->format('H:i:s') > '14:30:00') {
+                || ($period === 'day' && $entryConfirmationTime->format('H:i:s') > '14:30:00')) {
                 continue;
             }
 
+            $previousPeriod = $referenceLevels[$previousPeriodKey];
             $previousDay = $dailyLevels[$previousDate];
             $isFirstSessionCandle = $candle['time']->format('H:i') === '09:15';
             $previousClose = $previousCandle !== null && $previousCandle['time']->toDateString() === $sessionDate
                 ? $previousCandle['close']
                 : $previousDay['close'];
-            $breakout = $this->breakoutSignal($candle, $previousClose, $previousDay, $isFirstSessionCandle);
+            $breakout = $this->breakoutSignal($candle, $previousClose, $previousPeriod, $isFirstSessionCandle);
 
             if ($breakout === null) {
                 continue;
@@ -457,7 +549,7 @@ class PreviousDayBreakBacktest
                 continue;
             }
 
-            $previousDayLevel = $breakout['level'];
+            $previousLevel = $breakout['level'];
             $entryPrice = round($candle['close'], 2);
             $stopPrice = $direction === 'long' ? $stopCandle['low'] : $stopCandle['high'];
             $riskPoints = round($direction === 'long'
@@ -465,7 +557,7 @@ class PreviousDayBreakBacktest
                 : $stopPrice - $entryPrice, 2);
 
             $isGapOpen = $isFirstSessionCandle
-                && ($candle['open'] > $previousDay['high'] || $candle['open'] < $previousDay['low']);
+                && ($candle['open'] > $previousPeriod['high'] || $candle['open'] < $previousPeriod['low']);
 
             if ($isGapOpen && $riskPoints > self::MAX_GAP_STOP_POINTS) {
                 continue;
@@ -481,13 +573,16 @@ class PreviousDayBreakBacktest
                     (float) $stopPrice,
                     $riskPoints,
                     $timeframeMinutes,
+                    $period,
+                    $rangeEnd,
+                    $now,
                 )
                 : null;
-            $entries[] = [
+            $entry = [
                 'direction' => $direction,
                 'entry_time' => $candle['time']->toIso8601String(),
                 'entry_price' => $entryPrice,
-                'previous_day_level' => round($previousDayLevel, 2),
+                'previous_period_level' => round($previousLevel, 2),
                 'stop_price' => $riskPoints > 0 ? round((float) $stopPrice, 2) : null,
                 'risk_points' => $riskPoints > 0 ? $riskPoints : null,
                 'favourable_points' => $simulation['favourable_points'] ?? null,
@@ -500,6 +595,12 @@ class PreviousDayBreakBacktest
                 'points' => $simulation['points'] ?? null,
                 'status' => $simulation['status'] ?? 'invalid_stop',
             ];
+
+            if ($period === 'day') {
+                $entry['previous_day_level'] = round($previousLevel, 2);
+            }
+
+            $entries[] = $entry;
         }
 
         return $entries;
@@ -584,25 +685,58 @@ class PreviousDayBreakBacktest
         float $stopPrice,
         float $riskPoints,
         int $timeframeMinutes,
+        string $period,
+        CarbonImmutable $rangeEnd,
+        CarbonImmutable $now,
     ): array {
         $favourablePoints = 0.0;
         $lastSessionCandle = null;
+        $holdingPeriodKey = $period === 'day'
+            ? null
+            : $this->periodKey(CarbonImmutable::parse($sessionDate, (string) config('angelone.timezone')), $period);
+        $lastPeriodCandle = $period === 'day'
+            ? null
+            : [$candles[$entryIndex], $candles[$entryIndex]['time']->addMinutes($timeframeMinutes)];
         $activeStopPrice = $stopPrice;
 
         for ($index = $entryIndex + 1; $index < count($candles); $index++) {
             $candle = $candles[$index];
 
-            if ($candle['time']->toDateString() !== $sessionDate) {
+            if ($period === 'day' && $candle['time']->toDateString() !== $sessionDate) {
+                break;
+            }
+
+            if ($period !== 'day' && $this->periodKey($candle['time'], $period) !== $holdingPeriodKey) {
+                if ($lastPeriodCandle !== null) {
+                    [$lastCandle, $lastCandleCloseTime] = $lastPeriodCandle;
+
+                    return $this->simulationResult(
+                        $lastCandleCloseTime,
+                        $lastCandle['close'],
+                        'period_close',
+                        $direction,
+                        $entryPrice,
+                        $riskPoints,
+                        $favourablePoints,
+                        $activeStopPrice,
+                    );
+                }
+
                 break;
             }
 
             $candleCloseTime = $candle['time']->addMinutes($timeframeMinutes);
 
-            if ($candleCloseTime->format('H:i:s') > '15:20:00') {
+            if ($period === 'day' && $candleCloseTime->format('H:i:s') > '15:20:00') {
                 break;
             }
 
-            $lastSessionCandle = [$candle, $candleCloseTime];
+            if ($period === 'day') {
+                $lastSessionCandle = [$candle, $candleCloseTime];
+            } else {
+                $lastPeriodCandle = [$candle, $candleCloseTime];
+            }
+
             $exitPrice = $this->stopExitPrice($candle, $direction, $activeStopPrice);
 
             if ($exitPrice !== null) {
@@ -627,12 +761,45 @@ class PreviousDayBreakBacktest
                 ? $highestWholeR - 1
                 : ($highestWholeR >= 2 ? 0 : null);
 
-            if ($trailingStopR !== null && $candleCloseTime->format('H:i:s') < '15:20:00') {
+            if ($trailingStopR !== null
+                && ($period !== 'day' || $candleCloseTime->format('H:i:s') < '15:20:00')) {
                 $nextStopPrice = $entryPrice + ($direction === 'long' ? 1 : -1) * $riskPoints * $trailingStopR;
                 $activeStopPrice = $direction === 'long'
                     ? max($activeStopPrice, $nextStopPrice)
                     : min($activeStopPrice, $nextStopPrice);
             }
+        }
+
+        if ($period !== 'day' && $lastPeriodCandle !== null) {
+            [$lastCandle, $lastCandleCloseTime] = $lastPeriodCandle;
+            $periodEndTime = $this->periodEndTime($candles[$entryIndex]['time'], $period);
+
+            if ($periodEndTime->lessThanOrEqualTo($rangeEnd) && $periodEndTime->lessThanOrEqualTo($now)) {
+                return $this->simulationResult(
+                    $lastCandleCloseTime,
+                    $lastCandle['close'],
+                    'period_close',
+                    $direction,
+                    $entryPrice,
+                    $riskPoints,
+                    $favourablePoints,
+                    $activeStopPrice,
+                );
+            }
+
+            $maxRrAchieved = $favourablePoints / $riskPoints;
+
+            return [
+                'exit_time' => null,
+                'exit_price' => null,
+                'exit_reason' => null,
+                'favourable_points' => round($favourablePoints, 2),
+                'max_rr_achieved' => round($maxRrAchieved, 2),
+                'highest_whole_rr' => (int) floor($maxRrAchieved),
+                'exit_stop_price' => round($activeStopPrice, 2),
+                'points' => null,
+                'status' => 'open',
+            ];
         }
 
         if ($lastSessionCandle === null) {

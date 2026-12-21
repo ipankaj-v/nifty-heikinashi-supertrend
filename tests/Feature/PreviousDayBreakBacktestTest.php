@@ -23,12 +23,115 @@ class PreviousDayBreakBacktestTest extends TestCase
             ->assertOk()
             ->assertSee('Previous day break')
             ->assertSee('Previous Day High/Low Break')
+            ->assertSee('Previous week/month break')
+            ->assertSee('Previous Week/Month High/Low Break')
+            ->assertSee('Previous month')
             ->assertSee('1 minute')
             ->assertSee('4 hours')
             ->assertSee('Initial SL')
             ->assertSee('Max R achieved')
             ->assertSee('Favour points')
             ->assertSee('75 points');
+    }
+
+    public function test_week_break_uses_the_previous_completed_week_high_and_low(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 15:30:00', 'Asia/Kolkata'));
+        $this->configureAngelOne();
+        Cache::flush();
+        Cache::store('file')->forget('angelone.instrument-master.v7');
+        $this->fakeAngelOne([
+            ['2026-11-09T09:15:00+05:30', 100, 110, 90, 100, 10],
+            ['2026-11-13T15:19:00+05:30', 100, 104, 96, 100, 10],
+            ['2026-11-16T09:15:00+05:30', 109, 112, 108, 111, 10],
+        ]);
+
+        $response = $this->getJson('/dashboard/previous-period-break/backtest?period=week&instrument=index%3ANSE%3A301&timeframe=1m&start_date=2026-11-16&end_date=2026-11-16');
+
+        $response->assertOk()
+            ->assertJsonPath('period', 'week')
+            ->assertJsonPath('entries.0.direction', 'long')
+            ->assertJsonPath('entries.0.previous_period_level', 110);
+        $this->assertCount(1, $response->json('entries'));
+    }
+
+    public function test_week_break_accepts_late_entries_and_carries_trailing_stops_until_week_close(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-23 15:30:00', 'Asia/Kolkata'));
+        $this->configureAngelOne();
+        Cache::flush();
+        Cache::store('file')->forget('angelone.instrument-master.v7');
+        $this->fakeAngelOne([
+            ['2026-11-09T09:15:00+05:30', 100, 110, 90, 100, 10],
+            ['2026-11-13T15:19:00+05:30', 100, 104, 96, 100, 10],
+            ['2026-11-16T14:30:00+05:30', 109, 110, 108, 109, 10],
+            ['2026-11-16T14:31:00+05:30', 109, 112, 109, 111, 10],
+            ['2026-11-16T15:29:00+05:30', 111, 117, 111, 116, 10],
+            ['2026-11-17T09:16:00+05:30', 112, 114, 112, 113, 10],
+            ['2026-11-20T15:29:00+05:30', 113, 115, 112, 114, 10],
+        ]);
+
+        $response = $this->getJson('/dashboard/previous-period-break/backtest?period=week&instrument=index%3ANSE%3A301&timeframe=1m&start_date=2026-11-16&end_date=2026-11-20');
+
+        $response->assertOk()
+            ->assertJsonPath('entries.0.entry_time', '2026-11-16T14:31:00+05:30')
+            ->assertJsonPath('entries.0.exit_reason', 'period_close')
+            ->assertJsonPath('entries.0.exit_time', '2026-11-20T15:30:00+05:30')
+            ->assertJsonPath('entries.0.exit_price', 114)
+            ->assertJsonPath('entries.0.exit_stop_price', 111)
+            ->assertJsonPath('entries.0.status', 'closed');
+        $this->assertCount(1, $response->json('entries'));
+    }
+
+    public function test_month_break_uses_the_previous_completed_month_high_and_exports_it(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 15:30:00', 'Asia/Kolkata'));
+        $this->configureAngelOne();
+        Cache::flush();
+        Cache::store('file')->forget('angelone.instrument-master.v7');
+        $this->fakeAngelOne([
+            ['2026-10-01T09:15:00+05:30', 100, 120, 80, 100, 10],
+            ['2026-10-30T15:19:00+05:30', 100, 105, 95, 100, 10],
+            ['2026-11-02T09:15:00+05:30', 119, 122, 118, 121, 10],
+            ['2026-11-30T15:29:00+05:30', 125, 130, 124, 129, 10],
+        ]);
+
+        $response = $this->getJson('/dashboard/previous-period-break/backtest?period=month&instrument=index%3ANSE%3A301&timeframe=1m&start_date=2026-10-01&end_date=2026-11-30');
+
+        $response->assertOk()
+            ->assertJsonPath('period', 'month')
+            ->assertJsonPath('entries.0.direction', 'long')
+            ->assertJsonPath('entries.0.previous_period_level', 120)
+            ->assertJsonPath('entries.0.exit_reason', 'period_close')
+            ->assertJsonPath('entries.0.exit_time', '2026-11-30T15:30:00+05:30')
+            ->assertJsonPath('entries.0.exit_price', 129);
+        $this->assertCount(1, $response->json('entries'));
+
+        $download = $this->get('/dashboard/previous-period-break/backtest.csv?period=month&instrument=index%3ANSE%3A301&timeframe=1m&start_date=2026-10-01&end_date=2026-11-30');
+
+        $download->assertDownload('previous-month-break-nifty-1m-2026-10-01-to-2026-11-30.csv');
+        $this->assertStringContainsString('Previous month high/low', $download->streamedContent());
+    }
+
+    public function test_previous_day_break_keeps_its_thirty_day_range_limit(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 15:30:00', 'Asia/Kolkata'));
+        Http::preventStrayRequests();
+
+        $response = $this->getJson('/dashboard/previous-day-break/backtest?instrument=index%3ANSE%3A301&timeframe=1m&start_date=2026-10-01&end_date=2026-11-02');
+
+        $response->assertUnprocessable()
+            ->assertInvalid(['start_date']);
+    }
+
+    public function test_period_break_requires_a_supported_period(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 15:30:00', 'Asia/Kolkata'));
+
+        $response = $this->getJson('/dashboard/previous-period-break/backtest?period=year&instrument=index%3ANSE%3A301&timeframe=1m&start_date=2026-11-16&end_date=2026-11-16');
+
+        $response->assertUnprocessable()
+            ->assertInvalid(['period']);
     }
 
     public function test_backtest_enters_at_the_breakout_close_and_reports_risk_reward_until_stop(): void
