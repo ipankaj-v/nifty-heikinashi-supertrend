@@ -99,8 +99,10 @@
             <button id="heikin-tab" class="dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="heikin-dashboard">5-minute Heikin Ashi</button>
             <button id="options-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="options-dashboard" tabindex="-1">1-minute ATM options</button>
             <button id="screener-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="screener-dashboard" tabindex="-1">Stock screener</button>
+            <button id="fno-arbitrage-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="fno-arbitrage-dashboard" tabindex="-1">F&amp;O arbitrage</button>
             <button id="rsi-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="rsi-dashboard" tabindex="-1">RSI backtest</button>
             <button id="previous-day-break-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="previous-day-break-dashboard" tabindex="-1">Previous day break</button>
+            <button id="orb-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="orb-dashboard" tabindex="-1">Opening range breakout (ORB)</button>
             <button id="previous-period-break-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="previous-period-break-dashboard" tabindex="-1">Previous week/month break</button>
             <button id="market-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="market-dashboard" tabindex="-1">Market intelligence</button>
             <button id="option-chain-tab" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="option-chain-dashboard" tabindex="-1">Option chain</button>
@@ -258,6 +260,54 @@
             </section>
         </section>
 
+        <section id="fno-arbitrage-dashboard" role="tabpanel" aria-labelledby="fno-arbitrage-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">Cash-futures basis scanner</div>
+                    <h1>F&amp;O Stock Arbitrage</h1>
+                    <p>NSE spot vs the next two NFO futures expiries · absolute and annualized basis</p>
+                </div>
+                <button id="fno-arbitrage-run" class="primary" type="button">Refresh scanner</button>
+            </div>
+
+            <section class="metrics">
+                <article class="card"><div class="metric-label">F&amp;O stocks scanned</div><div id="fno-arbitrage-scanned" class="metric-value">—</div><div class="metric-note">Stocks with both spot and futures</div></article>
+                <article class="card"><div class="metric-label">Opportunities</div><div id="fno-arbitrage-count" class="metric-value">—</div><div id="fno-arbitrage-threshold" class="metric-note">Above 1% difference</div></article>
+                <article class="card"><div class="metric-label">Highest cash-futures difference</div><div id="fno-arbitrage-highest" class="metric-value">—</div><div id="fno-arbitrage-symbol" class="metric-note">Waiting for scan</div></article>
+                <article class="card"><div class="metric-label">Last sample</div><div id="fno-arbitrage-sampled" class="metric-value">—</div><div id="fno-arbitrage-status" class="metric-note">Auto-refresh every 30 seconds</div></article>
+            </section>
+
+            <section class="card" style="margin-bottom:16px">
+                <div class="section-head">
+                    <h2>Cash-futures basis opportunities</h2>
+                    <span id="fno-arbitrage-list-status">Run the scanner to compare all F&amp;O stocks</span>
+                </div>
+                <div class="monitor-bar">
+                    <select id="fno-arbitrage-expiry-select" class="sound-toggle" aria-label="Futures expiry">
+                        <option value="1">Nearest expiry</option>
+                        <option value="2" selected>Next 2 expiries</option>
+                    </select>
+                    <select id="fno-arbitrage-threshold-select" class="sound-toggle" aria-label="Minimum cash-futures difference">
+                        <option value="0">Difference: show all</option>
+                        <option value="0.5">Difference: above 0.5%</option>
+                        <option value="1" selected>Difference: above 1%</option>
+                        <option value="2">Difference: above 2%</option>
+                        <option value="5">Difference: above 5%</option>
+                    </select>
+                    <label class="sound-toggle" style="display:flex;align-items:center;gap:8px">
+                        Browser alerts
+                        <input id="fno-arbitrage-alert-toggle" type="checkbox" checked>
+                    </label>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Symbol</th><th>Spot</th><th>Expiry</th><th>Futures</th><th>Difference ₹</th><th>Difference %</th><th>Annualized %</th><th>Suggestion</th></tr></thead>
+                        <tbody id="fno-arbitrage-body"><tr><td class="empty-row" colspan="8">Run the scanner to rank cash-futures opportunities.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
         <section id="rsi-dashboard" role="tabpanel" aria-labelledby="rsi-tab" hidden>
             <div class="intro">
                 <div>
@@ -349,6 +399,56 @@
                     <table>
                         <thead><tr><th>Direction</th><th>Entry date</th><th>Entry time</th><th>Entry price</th><th>Previous day level</th><th>Initial SL</th><th>SL points</th><th>Trailing SL at exit</th><th>Favour points</th><th>Max R achieved</th><th>Highest whole RR</th><th>Exit date</th><th>Exit time</th><th>Exit price</th><th>Exit reason</th><th>Points</th><th>Status</th></tr></thead>
                         <tbody id="previous-day-break-results-body"><tr><td class="empty-row" colspan="17">Run a backtest to find breakouts.</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <section id="orb-dashboard" role="tabpanel" aria-labelledby="orb-tab" hidden>
+            <div class="intro">
+                <div>
+                    <div class="eyebrow">Historical signal scan</div>
+                    <h1>Opening Range Breakout (ORB)</h1>
+                    <p>The selected timeframe defines the opening range from 09:15 IST; breakouts are checked after that candle closes.</p>
+                </div>
+                <a id="orb-export" class="primary" href="#" aria-disabled="true">Download Excel-compatible CSV</a>
+            </div>
+
+            <section class="card">
+                <div class="section-head">
+                    <h2>Breakout trades</h2>
+                    <span id="orb-status">Choose an instrument, timeframe, and date range.</span>
+                </div>
+                <div class="market-controls">
+                    <select id="orb-instrument" class="sound-toggle" aria-label="ORB instrument">
+                        <option value="">Loading index and F&amp;O instruments...</option>
+                    </select>
+                    <select id="orb-timeframe" class="sound-toggle" aria-label="ORB timeframe and opening range duration">
+                        @foreach ($previousDayBreakTimeframeGroups as $group => $timeframes)
+                            <optgroup label="{{ $group }}">
+                                @foreach ($timeframes as $value => $label)
+                                    @if ($value !== '4h')
+                                        <option value="{{ $value }}">{{ $label }}</option>
+                                    @endif
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                    <input id="orb-start-date" class="rsi-date" type="date" aria-label="Backtest start date"
+                        min="2000-01-01"
+                        max="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}"
+                        value="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->subDays(6)->toDateString() }}">
+                    <input id="orb-end-date" class="rsi-date" type="date" aria-label="Backtest end date"
+                        min="2000-01-01"
+                        max="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}"
+                        value="{{ \Carbon\CarbonImmutable::now(config('angelone.timezone'))->toDateString() }}">
+                    <button id="orb-run" class="monitor-btn on" type="button" disabled>Run ORB backtest</button>
+                </div>
+                <p class="market-note">The first candle of each session sets the opening-range high and low; its timeframe is controlled by the dropdown. Breakouts are entered at the candle close after the range completes, with the previous candle extreme as the stop. Entry confirmations after 2:30 PM are ignored; trades exit at the trailing stop or 3:20 PM. At +2R the stop moves to breakeven; at +3R it moves to +2R, at +4R to +3R, and continues one R behind. The stop update applies to the next candle.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>Direction</th><th>Entry date</th><th>Entry time</th><th>Entry price</th><th>Opening range level</th><th>Initial SL</th><th>SL points</th><th>Trailing SL at exit</th><th>Favour points</th><th>Max R achieved</th><th>Highest whole RR</th><th>Exit date</th><th>Exit time</th><th>Exit price</th><th>Exit reason</th><th>Points</th><th>Status</th></tr></thead>
+                        <tbody id="orb-results-body"><tr><td class="empty-row" colspan="17">Run a backtest to find breakouts.</td></tr></tbody>
                     </table>
                 </div>
             </section>
@@ -658,6 +758,11 @@
             panel: document.getElementById('screener-dashboard'),
         },
         {
+            name: 'fno-arbitrage',
+            button: document.getElementById('fno-arbitrage-tab'),
+            panel: document.getElementById('fno-arbitrage-dashboard'),
+        },
+        {
             name: 'rsi',
             button: document.getElementById('rsi-tab'),
             panel: document.getElementById('rsi-dashboard'),
@@ -666,6 +771,11 @@
             name: 'previous-day-break',
             button: document.getElementById('previous-day-break-tab'),
             panel: document.getElementById('previous-day-break-dashboard'),
+        },
+        {
+            name: 'orb',
+            button: document.getElementById('orb-tab'),
+            panel: document.getElementById('orb-dashboard'),
         },
         {
             name: 'previous-period-break',
@@ -701,7 +811,9 @@
             if (tab.name === 'market') initializeMarketDashboard();
             if (tab.name === 'option-chain') initializeOptionChainDashboard();
             if (tab.name === 'rsi') initializeRsiDashboard();
+            if (tab.name === 'fno-arbitrage') initializeFnoArbitrageDashboard();
             if (tab.name === 'previous-day-break') initializePreviousDayBreakDashboard();
+            if (tab.name === 'orb') initializeOrbDashboard();
             if (tab.name === 'previous-period-break') initializePreviousPeriodBreakDashboard();
         });
         tab.button.addEventListener('keydown', (event) => {
@@ -716,7 +828,9 @@
             if (nextTab.name === 'market') initializeMarketDashboard();
             if (nextTab.name === 'option-chain') initializeOptionChainDashboard();
             if (nextTab.name === 'rsi') initializeRsiDashboard();
+            if (nextTab.name === 'fno-arbitrage') initializeFnoArbitrageDashboard();
             if (nextTab.name === 'previous-day-break') initializePreviousDayBreakDashboard();
+            if (nextTab.name === 'orb') initializeOrbDashboard();
             if (nextTab.name === 'previous-period-break') initializePreviousPeriodBreakDashboard();
             nextTab.button.focus();
         });
@@ -1015,6 +1129,144 @@
         }
     });
 
+    const orbInstrument = document.getElementById('orb-instrument');
+    const orbTimeframe = document.getElementById('orb-timeframe');
+    const orbStartDate = document.getElementById('orb-start-date');
+    const orbEndDate = document.getElementById('orb-end-date');
+    const orbRun = document.getElementById('orb-run');
+    const orbExport = document.getElementById('orb-export');
+    let orbDashboardInitialized = false;
+
+    async function initializeOrbDashboard() {
+        if (orbDashboardInitialized) return;
+
+        const status = document.getElementById('orb-status');
+        status.textContent = 'Loading available indices and F&O stocks...';
+
+        try {
+            const response = await fetch('{{ route('previous-day-break.instruments') }}', {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || 'Could not load the instrument list.');
+            }
+
+            orbInstrument.replaceChildren();
+
+            for (const instrument of result.instruments) {
+                const option = document.createElement('option');
+                option.value = instrument.id;
+                option.textContent = instrument.label;
+                orbInstrument.append(option);
+            }
+
+            if (result.instruments.length === 0) {
+                throw new Error('No supported index or F&O stock instruments were found.');
+            }
+
+            orbDashboardInitialized = true;
+            orbRun.disabled = false;
+            status.textContent = `${result.instruments.length} indices and F&O stocks available.`;
+        } catch (error) {
+            orbRun.disabled = true;
+            status.textContent = error.message || 'Could not load the instrument list.';
+            showToast(status.textContent, true);
+        }
+    }
+
+    function updateOrbDateBounds() {
+        const endDate = new Date(`${orbEndDate.value}T00:00:00Z`);
+        const startDate = new Date(`${orbStartDate.value}T00:00:00Z`);
+        const differenceDays = Math.floor((endDate - startDate) / 86400000);
+
+        if (differenceDays > 30) {
+            startDate.setTime(endDate.getTime());
+            startDate.setUTCDate(startDate.getUTCDate() - 30);
+            orbStartDate.value = startDate.toISOString().slice(0, 10);
+        }
+
+        orbStartDate.max = orbEndDate.value;
+        orbEndDate.min = orbStartDate.value;
+    }
+
+    async function runOrbBacktest() {
+        orbRun.disabled = true;
+        orbRun.textContent = 'Loading candles...';
+        orbExport.href = '#';
+        orbExport.setAttribute('aria-disabled', 'true');
+        document.getElementById('orb-status').textContent = 'Fetching selected instrument candles...';
+
+        const query = new URLSearchParams({
+            instrument: orbInstrument.value,
+            timeframe: orbTimeframe.value,
+            start_date: orbStartDate.value,
+            end_date: orbEndDate.value,
+        });
+
+        try {
+            const response = await fetch(`{{ route('orb-backtest') }}?${query.toString()}`, {
+                headers: { Accept: 'application/json' },
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.message || 'Could not load ORB backtest data.');
+            }
+
+            const body = document.getElementById('orb-results-body');
+
+            if (result.entries.length === 0) {
+                body.innerHTML = '<tr><td class="empty-row" colspan="17">No confirmed opening-range breakouts found in this date range.</td></tr>';
+            } else {
+                body.innerHTML = result.entries.map((entry) => `
+                    <tr>
+                        <td>${escapeHtml(entry.direction.toUpperCase())}</td>
+                        <td>${escapeHtml(rsiDate(entry.entry_time))}</td>
+                        <td>${escapeHtml(rsiTime(entry.entry_time))}</td>
+                        <td>${escapeHtml(money(entry.entry_price))}</td>
+                        <td>${escapeHtml(money(entry.opening_range_level))}</td>
+                        <td>${escapeHtml(entry.stop_price === null ? '-' : money(entry.stop_price))}</td>
+                        <td>${escapeHtml(entry.risk_points === null ? '-' : Number(entry.risk_points).toFixed(2))}</td>
+                        <td>${escapeHtml(entry.exit_stop_price === null ? '-' : money(entry.exit_stop_price))}</td>
+                        <td>${escapeHtml(entry.favourable_points === null ? '-' : Number(entry.favourable_points).toFixed(2))}</td>
+                        <td>${escapeHtml(entry.max_rr_achieved === null ? '-' : `${Number(entry.max_rr_achieved).toFixed(2)}R`)}</td>
+                        <td>${escapeHtml(entry.highest_whole_rr === null ? '-' : `${entry.highest_whole_rr}R`)}</td>
+                        <td>${escapeHtml(rsiDate(entry.exit_time))}</td>
+                        <td>${escapeHtml(rsiTime(entry.exit_time))}</td>
+                        <td>${escapeHtml(entry.exit_price === null ? '-' : money(entry.exit_price))}</td>
+                        <td>${escapeHtml(entry.exit_reason || '-')}</td>
+                        <td>${escapeHtml(entry.points === null ? '-' : Number(entry.points).toFixed(2))}</td>
+                        <td>${escapeHtml(entry.status.replaceAll('_', ' ').toUpperCase())}</td>
+                    </tr>
+                `).join('');
+            }
+
+            document.getElementById('orb-status').textContent =
+                `${result.entries.length} trades · ${result.candles_count} completed candles · ${result.instrument} · ${result.timeframe_label} opening range`;
+            orbExport.href = `{{ route('orb-backtest.export') }}?${query.toString()}`;
+            orbExport.setAttribute('aria-disabled', 'false');
+        } catch (error) {
+            document.getElementById('orb-results-body').innerHTML =
+                `<tr><td class="empty-row" colspan="17">${escapeHtml(error.message || 'Could not load ORB backtest data.')}</td></tr>`;
+            document.getElementById('orb-status').textContent = 'Opening range breakout backtest failed.';
+            showToast(error.message || 'Could not load ORB backtest data.', true);
+        } finally {
+            orbRun.disabled = false;
+            orbRun.textContent = 'Run ORB backtest';
+        }
+    }
+
+    orbRun.addEventListener('click', runOrbBacktest);
+    orbStartDate.addEventListener('change', updateOrbDateBounds);
+    orbEndDate.addEventListener('change', updateOrbDateBounds);
+    orbExport.addEventListener('click', (event) => {
+        if (orbExport.getAttribute('aria-disabled') === 'true') {
+            event.preventDefault();
+        }
+    });
+
     const previousPeriodBreakPeriod = document.getElementById('previous-period-break-period');
     const previousPeriodBreakInstrument = document.getElementById('previous-period-break-instrument');
     const previousPeriodBreakTimeframe = document.getElementById('previous-period-break-timeframe');
@@ -1197,6 +1449,122 @@
 
     screenerTimeframe.addEventListener('change', updateScreenerCsvLink);
     screenerRun.addEventListener('click', runStockScreener);
+
+    const fnoArbitrageRun = document.getElementById('fno-arbitrage-run');
+    const fnoArbitrageThreshold = document.getElementById('fno-arbitrage-threshold-select');
+    const fnoArbitrageExpiry = document.getElementById('fno-arbitrage-expiry-select');
+    const fnoArbitrageAlertToggle = document.getElementById('fno-arbitrage-alert-toggle');
+    let fnoArbitrageInitialized = false;
+    let fnoArbitrageRefreshTimer = null;
+    let fnoArbitrageScanInProgress = false;
+    const alertedFnoOpportunities = new Set();
+
+    async function runFnoArbitrageScanner() {
+        if (fnoArbitrageScanInProgress) return;
+
+        fnoArbitrageScanInProgress = true;
+        fnoArbitrageRun.disabled = true;
+        fnoArbitrageRun.textContent = 'Scanning...';
+        document.getElementById('fno-arbitrage-list-status').textContent = 'Fetching spot and futures quotes from Angel One';
+
+        try {
+            const threshold = encodeURIComponent(fnoArbitrageThreshold.value);
+            const expiryCount = encodeURIComponent(fnoArbitrageExpiry.value);
+            const response = await fetch(`/dashboard/fno-arbitrage?threshold=${threshold}&expiry_count=${expiryCount}`);
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || 'Unable to scan F&O arbitrage opportunities.');
+            }
+
+            const matches = Array.isArray(data.matches) ? data.matches : [];
+            document.getElementById('fno-arbitrage-scanned').textContent = String(data.scanned ?? 0);
+            document.getElementById('fno-arbitrage-count').textContent = String(matches.length);
+            document.getElementById('fno-arbitrage-threshold').textContent =
+                `Above ${Number(data.threshold_percent ?? fnoArbitrageThreshold.value).toFixed(2)}% cash-futures difference`;
+            document.getElementById('fno-arbitrage-list-status').textContent =
+                `${matches.length} opportunities · ${data.errors ?? 0} quote errors${data.rate_limited ? ' · Angel One rate limit active' : ''}`;
+
+            if (matches.length) {
+                const highest = matches.reduce((best, match) =>
+                    Math.abs(Number(match.difference_pct)) > Math.abs(Number(best.difference_pct)) ? match : best,
+                matches[0]);
+                document.getElementById('fno-arbitrage-highest').textContent =
+                    `${Number(highest.difference_pct).toFixed(2)}%`;
+                document.getElementById('fno-arbitrage-symbol').textContent =
+                    `${highest.symbol} · ${highest.expiry}`;
+            } else {
+                document.getElementById('fno-arbitrage-highest').textContent = '—';
+                document.getElementById('fno-arbitrage-symbol').textContent = 'No qualifying basis';
+            }
+
+            const sampledAt = data.sampled_at ? new Date(data.sampled_at) : null;
+            document.getElementById('fno-arbitrage-sampled').textContent =
+                sampledAt && !Number.isNaN(sampledAt.getTime()) ? sampledAt.toLocaleTimeString() : '—';
+            document.getElementById('fno-arbitrage-status').textContent =
+                data.rate_limited ? 'Angel One rate limit active' : 'Auto-refresh every 30 seconds';
+
+            document.getElementById('fno-arbitrage-body').innerHTML = matches.length
+                ? matches.map((match) => {
+                    const annualized = Number(match.annualized_basis_pct);
+                    const difference = Number(match.difference_pct);
+                    return `<tr>
+                        <td><strong>${escapeHtml(match.symbol)}</strong></td>
+                        <td>${escapeHtml(money(match.spot_price))}</td>
+                        <td>${escapeHtml(match.expiry)} · ${Number(match.days_to_expiry)}d</td>
+                        <td>${escapeHtml(money(match.future_price))}</td>
+                        <td class="${Number(match.basis_inr) >= 0 ? 'positive' : 'negative'}">${Number(match.basis_inr) >= 0 ? '+' : ''}${Number(match.basis_inr).toFixed(2)}</td>
+                        <td class="${difference >= 0 ? 'positive' : 'negative'}"><strong>${difference >= 0 ? '+' : ''}${difference.toFixed(2)}%</strong></td>
+                        <td class="${annualized >= 0 ? 'positive' : 'negative'}"><strong>${annualized >= 0 ? '+' : ''}${annualized.toFixed(2)}%</strong></td>
+                        <td>${escapeHtml(match.suggestion)}</td>
+                    </tr>`;
+                }).join('')
+                : '<tr><td class="empty-row" colspan="8">No F&amp;O stocks are above the selected cash-futures difference threshold.</td></tr>';
+
+            if (fnoArbitrageAlertToggle.checked) {
+                matches.slice(0, 5).forEach((match) => {
+                    const alertKey = `${match.symbol}|${match.expiry}|${match.difference_pct}`;
+                    if (!alertedFnoOpportunities.has(alertKey)) {
+                        alertedFnoOpportunities.add(alertKey);
+                        showToast(
+                            `${match.symbol}: ${Number(match.difference_pct).toFixed(2)}% cash-futures difference · ${match.expiry}`,
+                            false,
+                        );
+                    }
+                });
+            }
+        } catch (error) {
+            document.getElementById('fno-arbitrage-list-status').textContent = 'Scan failed';
+            document.getElementById('fno-arbitrage-status').textContent = escapeHtml(error.message);
+            document.getElementById('fno-arbitrage-body').innerHTML =
+                `<tr><td class="empty-row" colspan="8">${escapeHtml(error.message)}</td></tr>`;
+        } finally {
+            fnoArbitrageScanInProgress = false;
+            fnoArbitrageRun.disabled = false;
+            fnoArbitrageRun.textContent = 'Refresh scanner';
+        }
+    }
+
+    function initializeFnoArbitrageDashboard() {
+        if (!fnoArbitrageInitialized) {
+            fnoArbitrageInitialized = true;
+            runFnoArbitrageScanner();
+        }
+
+        if (fnoArbitrageRefreshTimer !== null) {
+            clearInterval(fnoArbitrageRefreshTimer);
+        }
+
+        fnoArbitrageRefreshTimer = setInterval(() => {
+            if (activeDashboard === 'fno-arbitrage') {
+                runFnoArbitrageScanner();
+            }
+        }, 30000);
+    }
+
+    fnoArbitrageRun.addEventListener('click', runFnoArbitrageScanner);
+    fnoArbitrageThreshold.addEventListener('change', runFnoArbitrageScanner);
+    fnoArbitrageExpiry.addEventListener('change', runFnoArbitrageScanner);
 
     function formatOi(value) {
         return value === null || value === undefined || !Number.isFinite(Number(value))

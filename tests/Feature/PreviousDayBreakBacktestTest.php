@@ -23,6 +23,8 @@ class PreviousDayBreakBacktestTest extends TestCase
             ->assertOk()
             ->assertSee('Previous day break')
             ->assertSee('Previous Day High/Low Break')
+            ->assertSee('Opening Range Breakout (ORB)')
+            ->assertSee('ORB timeframe and opening range duration')
             ->assertSee('Previous week/month break')
             ->assertSee('Previous Week/Month High/Low Break')
             ->assertSee('Previous month')
@@ -32,6 +34,38 @@ class PreviousDayBreakBacktestTest extends TestCase
             ->assertSee('Max R achieved')
             ->assertSee('Favour points')
             ->assertSee('75 points');
+    }
+
+    public function test_orb_uses_the_selected_timeframe_candle_as_the_opening_range(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-18 15:30:00', 'Asia/Kolkata'));
+        $this->configureAngelOne();
+        Cache::flush();
+        Cache::store('file')->forget('angelone.instrument-master.v7');
+        $this->fakeAngelOne([
+            ['2026-11-17T09:15:00+05:30', 100, 110, 90, 105, 10],
+            ['2026-11-17T09:20:00+05:30', 109, 112, 109, 111, 10],
+            ['2026-11-17T09:25:00+05:30', 111, 113, 110, 112, 10],
+            ['2026-11-17T15:15:00+05:30', 112, 113, 111, 112, 10],
+        ]);
+
+        $response = $this->getJson('/dashboard/orb/backtest?instrument=index%3ANSE%3A301&timeframe=5m&start_date=2026-11-17&end_date=2026-11-17');
+
+        $response->assertOk()
+            ->assertJsonPath('period', 'orb')
+            ->assertJsonPath('timeframe_label', '5 minutes')
+            ->assertJsonPath('entries.0.direction', 'long')
+            ->assertJsonPath('entries.0.entry_time', '2026-11-17T09:20:00+05:30')
+            ->assertJsonPath('entries.0.opening_range_level', 110)
+            ->assertJsonPath('entries.0.stop_price', 90)
+            ->assertJsonPath('entries.0.exit_reason', 'session_close')
+            ->assertJsonPath('entries.0.exit_time', '2026-11-17T15:20:00+05:30');
+        $this->assertCount(1, $response->json('entries'));
+
+        $download = $this->get('/dashboard/orb/backtest.csv?instrument=index%3ANSE%3A301&timeframe=5m&start_date=2026-11-17&end_date=2026-11-17');
+
+        $download->assertDownload('opening-range-break-nifty-5m-2026-11-17-to-2026-11-17.csv');
+        $this->assertStringContainsString('Opening range high/low', $download->streamedContent());
     }
 
     public function test_week_break_uses_the_previous_completed_week_high_and_low(): void

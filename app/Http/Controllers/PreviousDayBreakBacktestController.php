@@ -94,6 +94,42 @@ class PreviousDayBreakBacktestController extends Controller
         return $this->download($result, $validated['period']);
     }
 
+    public function orbIndex(Request $request, PreviousDayBreakBacktest $backtest): JsonResponse
+    {
+        $validated = $this->validatedInputs($request);
+
+        try {
+            return response()->json($backtest->run(
+                $validated['instrument'],
+                $validated['timeframe'],
+                $validated['start_date'],
+                $validated['end_date'],
+                'orb',
+            ));
+        } catch (InvalidArgumentException|RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+    }
+
+    public function orbExport(Request $request, PreviousDayBreakBacktest $backtest): JsonResponse|StreamedResponse
+    {
+        $validated = $this->validatedInputs($request);
+
+        try {
+            $result = $backtest->run(
+                $validated['instrument'],
+                $validated['timeframe'],
+                $validated['start_date'],
+                $validated['end_date'],
+                'orb',
+            );
+        } catch (InvalidArgumentException|RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        return $this->download($result, 'orb');
+    }
+
     /**
      * @param  array{
      *     instrument: string,
@@ -106,9 +142,10 @@ class PreviousDayBreakBacktestController extends Controller
      */
     private function download(array $result, string $period): StreamedResponse
     {
+        $filenamePrefix = $period === 'orb' ? 'opening-range-break' : 'previous-'.$period.'-break';
         $filename = sprintf(
-            'previous-%s-break-%s-%s-%s-to-%s.csv',
-            $period,
+            '%s-%s-%s-%s-to-%s.csv',
+            $filenamePrefix,
             Str::slug($result['instrument']),
             $result['timeframe'],
             $result['start_date'],
@@ -131,7 +168,11 @@ class PreviousDayBreakBacktestController extends Controller
                         'Entry date',
                         'Entry time',
                         'Entry price',
-                        $period === 'day' ? 'Previous day high/low' : 'Previous '.$period.' high/low',
+                        match ($period) {
+                            'orb' => 'Opening range high/low',
+                            'day' => 'Previous day high/low',
+                            default => 'Previous '.$period.' high/low',
+                        },
                         'Stop price (previous candle)',
                         'SL points',
                         'Trailing SL at exit',
@@ -163,7 +204,7 @@ class PreviousDayBreakBacktestController extends Controller
                         $entryDateTime->format('d M Y'),
                         $entryDateTime->format('h:i A'),
                         $entry['entry_price'],
-                        $entry['previous_period_level'] ?? $entry['previous_day_level'],
+                        $entry['opening_range_level'] ?? $entry['previous_period_level'] ?? $entry['previous_day_level'],
                         $entry['stop_price'],
                         $entry['risk_points'],
                         $entry['exit_stop_price'],

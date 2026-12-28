@@ -6,6 +6,7 @@ use App\Models\PaperAlert;
 use App\Models\PaperTrade;
 use App\Services\AngelOneClient;
 use App\Services\FiveMinuteCandleAggregator;
+use App\Services\FnoArbitrageScanner;
 use App\Services\PreviousDayBreakBacktest;
 use App\Services\RsiBacktest;
 use App\Services\StockScreener;
@@ -70,6 +71,29 @@ class PaperTradingController extends Controller
                 'timeframe' => $timeframe,
                 'scanned' => 0,
                 'matches' => [],
+                'errors' => 0,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+    }
+
+    public function fnoArbitrage(FnoArbitrageScanner $scanner): JsonResponse
+    {
+        $threshold = (float) request('threshold', 1);
+        $threshold = max(0, min(100, $threshold));
+        $expiryCount = (int) request('expiry_count', 2);
+        $expiryCount = max(1, min(2, $expiryCount));
+
+        try {
+            return response()->json($scanner->scan($threshold, $expiryCount));
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'status' => 'error',
+                'scanned' => 0,
+                'matches' => [],
+                'threshold_percent' => $threshold,
+                'sampled_at' => now()->toIso8601String(),
+                'rate_limited' => false,
                 'errors' => 0,
                 'message' => $exception->getMessage(),
             ], 422);

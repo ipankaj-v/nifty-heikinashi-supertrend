@@ -10,6 +10,7 @@ Route::get('/', [PaperTradingController::class, 'index'])->name('dashboard');
 Route::get('/dashboard/data', [PaperTradingController::class, 'dashboard'])->name('dashboard.data');
 Route::get('/dashboard/stock-screener', [PaperTradingController::class, 'stockScreener'])->name('stock-screener.data');
 Route::get('/dashboard/stock-screener.csv', [PaperTradingController::class, 'stockScreenerCsv'])->name('stock-screener.csv');
+Route::get('/dashboard/fno-arbitrage', [PaperTradingController::class, 'fnoArbitrage'])->name('fno-arbitrage.data');
 Route::get('/dashboard/market-intelligence', [MarketIntelligenceController::class, 'summary'])->name('market-intelligence.summary');
 Route::get('/dashboard/option-chain/options', [MarketIntelligenceController::class, 'optionMetadata'])->name('market-intelligence.options');
 Route::get('/dashboard/option-chain', [MarketIntelligenceController::class, 'optionChain'])->name('market-intelligence.option-chain');
@@ -23,3 +24,5 @@ Route::get('/dashboard/previous-day-break/backtest', [PreviousDayBreakBacktestCo
 Route::get('/dashboard/previous-day-break/backtest.csv', [PreviousDayBreakBacktestController::class, 'export'])->middleware('throttle:10,1')->name('previous-day-break.export');
 Route::get('/dashboard/previous-period-break/backtest', [PreviousDayBreakBacktestController::class, 'periodIndex'])->middleware('throttle:10,1')->name('previous-period-break');
 Route::get('/dashboard/previous-period-break/backtest.csv', [PreviousDayBreakBacktestController::class, 'periodExport'])->middleware('throttle:10,1')->name('previous-period-break.export');
+Route::get('/dashboard/orb/backtest', [PreviousDayBreakBacktestController::class, 'orbIndex'])->middleware('throttle:10,1')->name('orb-backtest');
+Route::get('/dashboard/orb/backtest.csv', [PreviousDayBreakBacktestController::class, 'orbExport'])->middleware('throttle:10,1')->name('orb-backtest.export');

@@ -70,6 +70,7 @@ class PreviousDayBreakBacktest
      *         entry_time: string,
      *         entry_price: float,
      *         previous_period_level: float,
+     *         opening_range_level?: float,
      *         previous_day_level?: float,
      *         stop_price: ?float,
      *         risk_points: ?float,
@@ -98,7 +99,7 @@ class PreviousDayBreakBacktest
             throw new InvalidArgumentException('Choose a supported intraday timeframe.');
         }
 
-        if (! in_array($period, ['day', 'week', 'month'], true)) {
+        if (! in_array($period, ['day', 'week', 'month', 'orb'], true)) {
             throw new InvalidArgumentException('Choose a supported reference period.');
         }
 
@@ -114,6 +115,7 @@ class PreviousDayBreakBacktest
         $historyStart = match ($period) {
             'week' => $rangeStart->startOfWeek()->subWeek(),
             'month' => $rangeStart->startOfMonth()->subMonth(),
+            'orb' => $rangeStart,
             default => $rangeStart->subDays(14),
         };
 
@@ -126,21 +128,33 @@ class PreviousDayBreakBacktest
             $timezone,
         );
         $timeframeCandles = $this->aggregateCandles($baseCandles, $timeframe, $timezone);
-        $dailyLevels = $this->dailyLevels($baseCandles);
-        [$referenceLevels, $previousPeriods] = $this->referencePeriods($dailyLevels, $period);
-        $previousSessions = $this->previousSessions($dailyLevels);
-        $entries = $this->entries(
-            $timeframeCandles,
-            $referenceLevels,
-            $previousPeriods,
-            $dailyLevels,
-            $previousSessions,
-            $period,
-            $timeframe['base_minutes'] * $timeframe['factor'],
-            $rangeStart,
-            $rangeEnd,
-            $now,
-        );
+        $timeframeMinutes = $timeframe['base_minutes'] * $timeframe['factor'];
+
+        if ($period === 'orb') {
+            $entries = $this->openingRangeEntries(
+                $timeframeCandles,
+                $timeframeMinutes,
+                $rangeStart,
+                $rangeEnd,
+                $now,
+            );
+        } else {
+            $dailyLevels = $this->dailyLevels($baseCandles);
+            [$referenceLevels, $previousPeriods] = $this->referencePeriods($dailyLevels, $period);
+            $previousSessions = $this->previousSessions($dailyLevels);
+            $entries = $this->entries(
+                $timeframeCandles,
+                $referenceLevels,
+                $previousPeriods,
+                $dailyLevels,
+                $previousSessions,
+                $period,
+                $timeframeMinutes,
+                $rangeStart,
+                $rangeEnd,
+                $now,
+            );
+        }
         $candlesCount = count(array_filter(
             $timeframeCandles,
             static fn (array $candle): bool => $candle['time']->betweenIncluded($rangeStart, $rangeEnd),
@@ -489,6 +503,101 @@ class PreviousDayBreakBacktest
 
     /**
      * @param  list<array{time: CarbonImmutable, open: float, high: float, low: float, close: float}>  $candles
+     * @return list<array<string, mixed>>
+     */
+    private function openingRangeEntries(
+        array $candles,
+        int $timeframeMinutes,
+        CarbonImmutable $rangeStart,
+        CarbonImmutable $rangeEnd,
+        CarbonImmutable $now,
+    ): array {
+        $openingRanges = [];
+
+        foreach ($candles as $candle) {
+            if ($candle['time']->format('H:i') === '09:15') {
+                $date = $candle['time']->toDateString();
+                $openingRanges[$date] = [
+                    'high' => $candle['high'],
+                    'low' => $candle['low'],
+                    'breakout_start' => $candle['time']->addMinutes($timeframeMinutes),
+                ];
+            }
+        }
+
+        $entries = [];
+
+        foreach ($candles as $index => $candle) {
+            $sessionDate = $candle['time']->toDateString();
+            $openingRange = $openingRanges[$sessionDate] ?? null;
+            $previousCandle = $candles[$index - 1] ?? null;
+
+            if ($openingRange === null
+                || $candle['time']->lessThan($openingRange['breakout_start'])
+                || ! $candle['time']->betweenIncluded($rangeStart, $rangeEnd)
+                || $candle['time']->addMinutes($timeframeMinutes)->format('H:i:s') > '14:30:00'
+                || $previousCandle === null
+                || $previousCandle['time']->toDateString() !== $sessionDate) {
+                continue;
+            }
+
+            $breakout = $this->breakoutSignal(
+                $candle,
+                $previousCandle['close'],
+                $openingRange,
+                false,
+            );
+
+            if ($breakout === null) {
+                continue;
+            }
+
+            $direction = $breakout['direction'];
+            $entryPrice = round($candle['close'], 2);
+            $stopPrice = $direction === 'long' ? $previousCandle['low'] : $previousCandle['high'];
+            $riskPoints = round($direction === 'long'
+                ? $entryPrice - $stopPrice
+                : $stopPrice - $entryPrice, 2);
+            $simulation = $riskPoints > 0
+                ? $this->simulate(
+                    $candles,
+                    $index,
+                    $sessionDate,
+                    $direction,
+                    $entryPrice,
+                    (float) $stopPrice,
+                    $riskPoints,
+                    $timeframeMinutes,
+                    'day',
+                    $rangeEnd,
+                    $now,
+                )
+                : null;
+
+            $entries[] = [
+                'direction' => $direction,
+                'entry_time' => $candle['time']->toIso8601String(),
+                'entry_price' => $entryPrice,
+                'opening_range_level' => round($breakout['level'], 2),
+                'stop_price' => $riskPoints > 0 ? round((float) $stopPrice, 2) : null,
+                'risk_points' => $riskPoints > 0 ? $riskPoints : null,
+                'favourable_points' => $simulation['favourable_points'] ?? null,
+                'max_rr_achieved' => $simulation['max_rr_achieved'] ?? null,
+                'highest_whole_rr' => $simulation['highest_whole_rr'] ?? null,
+                'exit_stop_price' => $simulation['exit_stop_price'] ?? null,
+                'exit_time' => $simulation['exit_time'] ?? null,
+                'exit_price' => $simulation['exit_price'] ?? null,
+                'exit_reason' => $simulation['exit_reason'] ?? null,
+                'points' => $simulation['points'] ?? null,
+                'status' => $simulation['status'] ?? 'invalid_stop',
+            ];
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @param  list<array{time: CarbonImmutable, open: float, high: float, low: float, close: float}>  $candles
      * @param  array<string, array{high: float, low: float, close: float}>  $referenceLevels
      * @param  array<string, string>  $previousPeriods
      * @param  array<string, array{high: float, low: float, close: float}>  $dailyLevels
@@ -608,55 +717,55 @@ class PreviousDayBreakBacktest
 
     /**
      * @param  array{time: CarbonImmutable, open: float, high: float, low: float, close: float}  $candle
-     * @param  array{high: float, low: float, close: float}  $previousDay
+     * @param  array{high: float, low: float, close?: float, breakout_start?: CarbonImmutable}  $referenceLevels
      * @return array{direction: string, level: float}|null
      */
     private function breakoutSignal(
         array $candle,
         float $previousClose,
-        array $previousDay,
+        array $referenceLevels,
         bool $isFirstSessionCandle,
     ): ?array {
         $referencePrice = $isFirstSessionCandle ? $candle['open'] : $previousClose;
 
-        if ($isFirstSessionCandle && $candle['open'] > $previousDay['high']) {
-            if ($candle['close'] > $previousDay['high']) {
-                return ['direction' => 'long', 'level' => $previousDay['high']];
+        if ($isFirstSessionCandle && $candle['open'] > $referenceLevels['high']) {
+            if ($candle['close'] > $referenceLevels['high']) {
+                return ['direction' => 'long', 'level' => $referenceLevels['high']];
             }
 
-            if ($candle['close'] < $previousDay['high']) {
-                return ['direction' => 'short', 'level' => $previousDay['high']];
-            }
-
-            return null;
-        }
-
-        if ($isFirstSessionCandle && $candle['open'] < $previousDay['low']) {
-            if ($candle['close'] > $previousDay['low']) {
-                return ['direction' => 'long', 'level' => $previousDay['low']];
-            }
-
-            if ($candle['close'] < $previousDay['low']) {
-                return ['direction' => 'short', 'level' => $previousDay['low']];
+            if ($candle['close'] < $referenceLevels['high']) {
+                return ['direction' => 'short', 'level' => $referenceLevels['high']];
             }
 
             return null;
         }
 
-        if ($referencePrice <= $previousDay['low'] && $candle['close'] > $previousDay['low']) {
-            return ['direction' => 'long', 'level' => $previousDay['low']];
+        if ($isFirstSessionCandle && $candle['open'] < $referenceLevels['low']) {
+            if ($candle['close'] > $referenceLevels['low']) {
+                return ['direction' => 'long', 'level' => $referenceLevels['low']];
+            }
+
+            if ($candle['close'] < $referenceLevels['low']) {
+                return ['direction' => 'short', 'level' => $referenceLevels['low']];
+            }
+
+            return null;
         }
 
-        if ($referencePrice >= $previousDay['high'] && $candle['close'] < $previousDay['high']) {
-            return ['direction' => 'short', 'level' => $previousDay['high']];
+        if ($referencePrice <= $referenceLevels['low'] && $candle['close'] > $referenceLevels['low']) {
+            return ['direction' => 'long', 'level' => $referenceLevels['low']];
         }
 
-        if ($referencePrice <= $previousDay['high'] && $candle['close'] > $previousDay['high']) {
-            return ['direction' => 'long', 'level' => $previousDay['high']];
+        if ($referencePrice >= $referenceLevels['high'] && $candle['close'] < $referenceLevels['high']) {
+            return ['direction' => 'short', 'level' => $referenceLevels['high']];
         }
 
-        if ($referencePrice >= $previousDay['low'] && $candle['close'] < $previousDay['low']) {
-            return ['direction' => 'short', 'level' => $previousDay['low']];
+        if ($referencePrice <= $referenceLevels['high'] && $candle['close'] > $referenceLevels['high']) {
+            return ['direction' => 'long', 'level' => $referenceLevels['high']];
+        }
+
+        if ($referencePrice >= $referenceLevels['low'] && $candle['close'] < $referenceLevels['low']) {
+            return ['direction' => 'short', 'level' => $referenceLevels['low']];
         }
 
         return null;
